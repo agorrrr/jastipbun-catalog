@@ -5,6 +5,7 @@ import { createHash } from 'crypto';
 import { list, put } from '@vercel/blob';
 import type { OrderRecord, OrderSettings, OrdersDb } from './types';
 import {
+  DEFAULT_FLAT_FEE,
   DEFAULT_ORDER_SETTINGS,
   cleanInvisibleText,
   detectSheetColumns,
@@ -50,13 +51,37 @@ function ensureDir(dir: string) {
 }
 
 function normalizeDb(parsed?: Partial<OrdersDb>): OrdersDb {
+  const settings: OrderSettings = {
+    ...DEFAULT_ORDER_SETTINGS,
+    ...(parsed?.settings || {}),
+  };
+  let orders = Array.isArray(parsed?.orders) ? parsed.orders : [];
+
+  // One-time upgrade: set flat fee 15.000/item on existing unpriced-fee orders
+  if (!settings.flatFeeMigrated) {
+    if (!settings.defaultFeePerItem || settings.defaultFeePerItem === 0) {
+      settings.defaultFeePerItem = DEFAULT_FLAT_FEE;
+    }
+    const feeVal = settings.defaultFeePerItem || DEFAULT_FLAT_FEE;
+    orders = orders.map((o) => {
+      if (o.items.every((it) => !it.fee || it.fee === 0)) {
+        return {
+          ...o,
+          items: o.items.map((it) => ({ ...it, fee: feeVal })),
+        };
+      }
+      return o;
+    });
+    settings.flatFeeMigrated = true;
+  }
+
   return {
-    settings: { ...DEFAULT_ORDER_SETTINGS, ...(parsed?.settings || {}) },
+    settings,
     lastSyncAt: parsed?.lastSyncAt,
     lastSyncAdded: parsed?.lastSyncAdded,
     lastSyncTotalRows: parsed?.lastSyncTotalRows,
     lastSyncError: parsed?.lastSyncError,
-    orders: Array.isArray(parsed?.orders) ? parsed.orders : [],
+    orders,
   };
 }
 
@@ -188,7 +213,7 @@ export async function syncOrdersFromSpreadsheet(): Promise<{
         if (existingKeys.has(sourceKey)) continue;
         existingKeys.add(sourceKey);
 
-        const defaultFee = Number(db.settings.defaultFeePerItem) || 0;
+        const defaultFee = Number(db.settings.defaultFeePerItem) || DEFAULT_FLAT_FEE;
         newOrders.push({
           id: `ord-${sourceKey}`,
           sourceKey,

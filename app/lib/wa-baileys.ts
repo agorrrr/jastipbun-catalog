@@ -264,10 +264,11 @@ export async function disconnectWhatsApp(): Promise<WaPublicState> {
   return getWaState();
 }
 
-async function resolveAndSendText(
+async function resolveAndSendMessage(
   sock: WASocket,
   phoneNormalized: string,
-  text: string
+  text: string,
+  imageBuffer?: Buffer
 ): Promise<{ jid: string; messageId?: string }> {
   const digits = phoneNormalized.replace(/\D/g, '');
   if (!digits || digits.length < 9) {
@@ -290,7 +291,10 @@ async function resolveAndSendText(
     }
   }
 
-  const sent = await sock.sendMessage(targetJid, { text });
+  const content = imageBuffer
+    ? { image: imageBuffer, mimetype: 'image/png', caption: text }
+    : { text };
+  const sent = await sock.sendMessage(targetJid, content);
   return {
     jid: targetJid,
     messageId: sent?.key?.id || undefined,
@@ -299,16 +303,23 @@ async function resolveAndSendText(
 
 export async function sendWhatsAppText(
   phoneNormalized: string,
-  text: string
+  text: string,
+  imageBuffer?: Buffer
 ): Promise<{ jid: string; messageId?: string }> {
   if (!wa.sock || wa.status !== 'open') {
     throw new Error('WhatsApp belum terhubung. Scan QR terlebih dahulu.');
   }
-  return resolveAndSendText(wa.sock, phoneNormalized, text);
+  return resolveAndSendMessage(wa.sock, phoneNormalized, text, imageBuffer);
 }
 
 export async function sendInvoicesViaCloudAuth(
-  items: Array<{ orderId: string; customerName: string; phone: string; text: string }>
+  items: Array<{
+    orderId: string;
+    customerName: string;
+    phone: string;
+    text: string;
+    imageBuffer?: Buffer;
+  }>
 ): Promise<
   Array<{
     orderId: string;
@@ -406,7 +417,7 @@ export async function sendInvoicesViaCloudAuth(
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
       try {
-        await resolveAndSendText(sock, item.phone, item.text);
+        await resolveAndSendMessage(sock, item.phone, item.text, item.imageBuffer);
         results.push({
           orderId: item.orderId,
           customerName: item.customerName,

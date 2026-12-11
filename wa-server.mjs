@@ -341,7 +341,14 @@ const server = http.createServer(async (req, res) => {
       }
       if (match?.jid) targetJid = match.jid;
 
-      const sent = await state.sock.sendMessage(targetJid, { text });
+      const msgContent = body.imageBase64
+        ? {
+            image: Buffer.from(String(body.imageBase64), 'base64'),
+            mimetype: 'image/png',
+            caption: text,
+          }
+        : { text };
+      const sent = await state.sock.sendMessage(targetJid, msgContent);
       return sendJson(res, 200, {
         success: true,
         jid: targetJid,

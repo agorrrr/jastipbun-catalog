@@ -45,6 +45,7 @@ export interface OrderSettings {
   sheetUrl: string;
   autoSyncEnabled: boolean;
   defaultFeePerItem: number;
+  flatFeeMigrated?: boolean;
   bankInfo: string;
   footerNote: string;
   waGatewayUrl?: string;

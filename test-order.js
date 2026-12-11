@@ -55,7 +55,14 @@ assert.strictEqual(parser.normalizePhone('0823\u20111235\u20115684\u202C'), '628
 assert.strictEqual(parser.normalizePhone('+62 812-2589-3368'), '6281225893368');
 assert.strictEqual(parser.normalizePhone('8123456789'), '628123456789');
 
-// 3. Multi-item splitting cases from actual sheet
+// 3. Multi-item splitting cases from actual sheet (default flat fee 15000)
+const itemsDefaultFee = parser.splitOrderItems(
+  '1. miley heels 39\n2. \u2060sasha heels 37\n3. \u2060kiza mules black 38'
+);
+assert.strictEqual(itemsDefaultFee.length, 3);
+assert.strictEqual(itemsDefaultFee[0].fee, 15000);
+assert.strictEqual(itemsDefaultFee[2].fee, 15000);
+
 const itemsMultiLine = parser.splitOrderItems(
   '1. miley heels 39\n2. \u2060sasha heels 37\n3. \u2060kiza mules black 38',
   15000
@@ -113,26 +120,28 @@ const mockOrder = {
   phoneNormalized: '6285285845071',
   rawOrderText: '1. miley heels 39\n2. sasha heels 37',
   items: [
-    { id: '1', rawText: 'miley heels 39', name: 'miley heels 39', qty: 1, unitPrice: 150000, fee: 20000, status: 'dapat' },
-    { id: '2', rawText: 'sasha heels 37', name: 'sasha heels 37', qty: 1, unitPrice: 120000, fee: 20000, status: 'kosong' },
+    { id: '1', rawText: 'miley heels 39', name: 'miley heels 39', qty: 1, unitPrice: 150000, fee: 15000, status: 'dapat' },
+    { id: '2', rawText: 'sasha heels 37', name: 'sasha heels 37', qty: 1, unitPrice: 120000, fee: 15000, status: 'dapat' },
+    { id: '3', rawText: 'kiza black 38', name: 'kiza black 38', qty: 1, unitPrice: 100000, fee: 15000, status: 'kosong' },
   ],
   dpProofUrl: 'https://drive.google.com/open?id=abc',
   dpAmount: 15000,
-  shippingFee: 12000,
+  shippingFee: 0,
   notes: '',
   waStatus: 'belum',
   syncedAt: new Date().toISOString(),
 };
 
 const totals = parser.computeOrderTotals(mockOrder);
-assert.strictEqual(totals.subtotalBarang, 150000);
-assert.strictEqual(totals.totalFee, 20000);
-assert.strictEqual(totals.totalBelanja, 182000);
-assert.strictEqual(totals.sisaTagihan, 167000);
+assert.strictEqual(totals.subtotalBarang, 270000);
+assert.strictEqual(totals.totalFee, 30000); // 2 items found * 15000
+assert.strictEqual(totals.subtotalBarangDanFee, 300000);
+assert.strictEqual(totals.sisaTagihan, 285000);
 
 const waMsg = parser.formatWaInvoiceMessage(mockOrder, parser.DEFAULT_ORDER_SETTINGS);
 assert.ok(waMsg.includes('Halo Kak *Fema*'));
 assert.ok(waMsg.includes('KOSONG / HABIS'));
-assert.ok(waMsg.includes('Rp 167.000'));
+assert.ok(waMsg.includes('Rp 165.000'));
+assert.ok(waMsg.includes('SISA BAYAR (Diluar Ongkir) : Rp 285.000'));
 
 console.log('ALL ORDERS PARSER & CALCULATION CHECKS PASSED');

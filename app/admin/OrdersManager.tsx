@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import type { OrderItem, OrderRecord, OrderSettings, OrdersDb } from '../lib/types';
 import {
+  DEFAULT_FLAT_FEE,
   DEFAULT_ORDER_SETTINGS,
   computeOrderTotals,
   formatRupiah,
@@ -57,6 +58,7 @@ export default function OrdersManager() {
   // Preview WA modal
   const [previewOrder, setPreviewOrder] = useState<OrderRecord | null>(null);
   const [previewText, setPreviewText] = useState('');
+  const [previewTs, setPreviewTs] = useState<number>(0);
 
   // Print queue
   const [printOrders, setPrintOrders] = useState<OrderRecord[]>([]);
@@ -270,7 +272,7 @@ export default function OrdersManager() {
           name: 'Item tambahan',
           qty: 1,
           unitPrice: 0,
-          fee: Number(db.settings.defaultFeePerItem) || 0,
+          fee: Number(db.settings.defaultFeePerItem) || DEFAULT_FLAT_FEE,
           status: 'dapat',
         },
       ],
@@ -1047,7 +1049,9 @@ export default function OrdersManager() {
                     </div>
 
                     <div className="text-left sm:text-right pl-7 sm:pl-0">
-                      <span className="text-[11px] text-espresso-700/70 block">Sisa Tagihan</span>
+                      <span className="text-[11px] text-espresso-700/70 block">
+                        {totals.shippingFee > 0 ? 'Sisa Bayar' : 'Sisa Bayar (Diluar Ongkir)'}
+                      </span>
                       <span className="text-base sm:text-lg font-black text-rosebrand-600">
                         {formatRupiah(totals.sisaTagihan)}
                       </span>
@@ -1256,9 +1260,12 @@ export default function OrdersManager() {
                   {/* Order Actions */}
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-cream-200">
                     <div className="text-[11px] text-espresso-700/75 flex flex-wrap gap-x-3">
-                      <span>Barang: {formatRupiah(totals.subtotalBarang)}</span>
-                      <span>Fee: {formatRupiah(totals.totalFee)}</span>
-                      <span>Ongkir: {formatRupiah(totals.shippingFee)}</span>
+                      <span>Harga: {formatRupiah(totals.subtotalBarang)}</span>
+                      <span>Fee Flat: {formatRupiah(totals.totalFee)}</span>
+                      <span>Harga+Fee: {formatRupiah(totals.subtotalBarangDanFee)}</span>
+                      {totals.shippingFee > 0 && (
+                        <span>Ongkir: {formatRupiah(totals.shippingFee)}</span>
+                      )}
                       <span>DP: -{formatRupiah(totals.dpAmount)}</span>
                     </div>
 
@@ -1273,13 +1280,19 @@ export default function OrdersManager() {
                         </button>
                       )}
                       <button
-                        onClick={() => {
-                          setPreviewOrder(order);
-                          setPreviewText(formatWaInvoiceMessage(order, db.settings));
+                        onClick={async () => {
+                          let target = order;
+                          if (draftEdits[order.id]) {
+                            const saved = await saveOrderChanges(order.id);
+                            if (saved) target = saved;
+                          }
+                          setPreviewOrder(target);
+                          setPreviewText(formatWaInvoiceMessage(target, db.settings));
+                          setPreviewTs(Date.now());
                         }}
                         className="px-3 py-1.5 bg-white hover:bg-cream-100 text-espresso-800 text-xs font-bold rounded-lg border border-cream-300 transition"
                       >
-                        Preview Pesan WA
+                        Preview Nota &amp; Pesan
                       </button>
                       <button
                         onClick={() => handlePrintOrders([order])}
@@ -1321,19 +1334,19 @@ export default function OrdersManager() {
         )}
       </div>
 
-      {/* Preview / Edit WA Message Modal */}
+      {/* Preview / Edit WA Message + Nota Foto Modal */}
       {previewOrder && (
         <div
-          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 print:hidden"
+          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 print:hidden overflow-y-auto"
           onClick={() => setPreviewOrder(null)}
         >
           <div
-            className="bg-white rounded-2xl border border-cream-200 max-w-lg w-full p-5 space-y-4 shadow-xl"
+            className="bg-white rounded-2xl border border-cream-200 max-w-3xl w-full p-5 space-y-4 shadow-xl my-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-cream-200 pb-2">
               <h3 className="font-bold text-sm text-espresso-900">
-                Preview Tagihan WA — {previewOrder.customerName}
+                Preview Foto Nota &amp; Caption WA — {previewOrder.customerName}
               </h3>
               <button
                 onClick={() => setPreviewOrder(null)}
@@ -1343,12 +1356,39 @@ export default function OrdersManager() {
               </button>
             </div>
 
-            <textarea
-              rows={14}
-              value={previewText}
-              onChange={(e) => setPreviewText(e.target.value)}
-              className="w-full text-xs font-mono border border-cream-300 rounded-lg p-3 bg-cream-50/40 focus:outline-none focus:ring-2 focus:ring-rosebrand-500"
-            />
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <span className="text-[11px] font-bold uppercase text-espresso-700/70 block">
+                  Lampiran Foto Nota (terkirim via Baileys)
+                </span>
+                <div className="border border-cream-200 rounded-xl overflow-hidden bg-cream-50">
+                  <img
+                    src={`/api/orders/nota?id=${encodeURIComponent(previewOrder.id)}&t=${previewTs}`}
+                    alt={`Nota ${previewOrder.customerName}`}
+                    className="w-full h-auto"
+                  />
+                </div>
+                <a
+                  href={`/api/orders/nota?id=${encodeURIComponent(previewOrder.id)}&t=${previewTs}`}
+                  download={`nota-${previewOrder.customerName.replace(/[^a-zA-Z0-9_-]/g, '_')}.png`}
+                  className="inline-block text-xs font-bold text-rosebrand-600 hover:underline"
+                >
+                  Download Foto Nota (.png) →
+                </a>
+              </div>
+
+              <div className="space-y-2 flex flex-col">
+                <span className="text-[11px] font-bold uppercase text-espresso-700/70 block">
+                  Caption / Pesan WhatsApp
+                </span>
+                <textarea
+                  rows={16}
+                  value={previewText}
+                  onChange={(e) => setPreviewText(e.target.value)}
+                  className="w-full flex-1 text-xs font-mono border border-cream-300 rounded-lg p-3 bg-cream-50/40 focus:outline-none focus:ring-2 focus:ring-rosebrand-500"
+                />
+              </div>
+            </div>
 
             <div className="flex flex-wrap justify-end gap-2">
               <button
@@ -1429,15 +1469,19 @@ export default function OrdersManager() {
 
               <div className="space-y-0.5 border-b border-dashed border-gray-400 pb-2">
                 <div className="flex justify-between">
-                  <span>Subtotal Barang</span>
+                  <span>Total Harga Barang</span>
                   <span className="font-mono">{formatRupiah(totals.subtotalBarang)}</span>
                 </div>
                 {totals.totalFee > 0 && (
                   <div className="flex justify-between">
-                    <span>Fee Jastip</span>
+                    <span>Total Fee Jastip</span>
                     <span className="font-mono">{formatRupiah(totals.totalFee)}</span>
                   </div>
                 )}
+                <div className="flex justify-between font-bold">
+                  <span>Total Harga + Fee</span>
+                  <span className="font-mono">{formatRupiah(totals.subtotalBarangDanFee)}</span>
+                </div>
                 {totals.shippingFee > 0 && (
                   <div className="flex justify-between">
                     <span>Ongkir</span>
@@ -1451,7 +1495,13 @@ export default function OrdersManager() {
                   </div>
                 )}
                 <div className="flex justify-between font-black text-sm pt-1 border-t border-gray-300">
-                  <span>{totals.sisaTagihan >= 0 ? 'SISA TAGIHAN' : 'REFUND'}</span>
+                  <span>
+                    {totals.activeCount === 0 && totals.dpAmount > 0
+                      ? 'REFUND DP'
+                      : totals.shippingFee > 0
+                      ? 'SISA BAYAR'
+                      : 'SISA BAYAR (Diluar Ongkir)'}
+                  </span>
                   <span className="font-mono">
                     {formatRupiah(Math.abs(totals.sisaTagihan))}
                   </span>

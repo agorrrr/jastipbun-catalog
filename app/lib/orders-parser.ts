@@ -3,10 +3,12 @@ import type { OrderItem, OrderRecord, OrderSettings } from './types';
 export const DEFAULT_SHEET_URL =
   'https://docs.google.com/spreadsheets/d/1K3njknnM2DsbkVMz3Ca-sXeBiJP6AvUbAmEwg2Gjs7Q/edit?resourcekey=&gid=937269781#gid=937269781';
 
+export const DEFAULT_FLAT_FEE = 15000;
+
 export const DEFAULT_ORDER_SETTINGS: OrderSettings = {
   sheetUrl: DEFAULT_SHEET_URL,
   autoSyncEnabled: true,
-  defaultFeePerItem: 0,
+  defaultFeePerItem: DEFAULT_FLAT_FEE,
   bankInfo: 'Silakan konfirmasi rekening pembayaran ke Admin Jastipbun',
   footerNote: 'Terima kasih sudah jastip di Jastipbun (@jastipbunn_)',
   waGatewayUrl: '',
@@ -149,7 +151,10 @@ function splitSingleLineParts(line: string): string[] {
   return out;
 }
 
-export function splitOrderItems(rawOrderText: string, defaultFee = 0): OrderItem[] {
+export function splitOrderItems(
+  rawOrderText: string,
+  defaultFee = DEFAULT_FLAT_FEE
+): OrderItem[] {
   const lines = rawOrderText
     .split(/\r?\n/)
     .map((l) => cleanInvisibleText(l))
@@ -202,8 +207,9 @@ export function computeOrderTotals(order: OrderRecord) {
     (sum, item) => sum + (Number(item.fee) || 0) * (Number(item.qty) || 1),
     0
   );
+  const subtotalBarangDanFee = subtotalBarang + totalFee;
   const shippingFee = Number(order.shippingFee) || 0;
-  const totalBelanja = subtotalBarang + totalFee + shippingFee;
+  const totalBelanja = subtotalBarangDanFee + shippingFee;
   const dpAmount = Number(order.dpAmount) || 0;
   const sisaTagihan = totalBelanja - dpAmount;
 
@@ -212,6 +218,7 @@ export function computeOrderTotals(order: OrderRecord) {
     kosongCount,
     subtotalBarang,
     totalFee,
+    subtotalBarangDanFee,
     shippingFee,
     totalBelanja,
     dpAmount,
@@ -236,44 +243,43 @@ export function formatWaInvoiceMessage(
   const lines: string[] = [];
 
   lines.push(`Halo Kak *${order.customerName}*,`);
-  lines.push(`Berikut rincian tagihan jastip *Jastipbun* (@jastipbunn_):`);
+  lines.push(`Berikut nota tagihan jastip *Jastipbun* (@jastipbunn_):`);
   lines.push('');
 
   order.items.forEach((item, idx) => {
+    const qty = Number(item.qty) || 1;
     if (item.status === 'kosong') {
-      lines.push(`${idx + 1}. ${item.name} -> *KOSONG / HABIS* (Rp 0)`);
+      lines.push(`${idx + 1}. ${item.name} -> *KOSONG / HABIS*`);
     } else {
-      const lineTotal = (Number(item.unitPrice) || 0) * (Number(item.qty) || 1);
-      const feePart =
-        (Number(item.fee) || 0) > 0
-          ? ` + fee ${formatRupiah((Number(item.fee) || 0) * (Number(item.qty) || 1))}`
-          : '';
+      const barang = (Number(item.unitPrice) || 0) * qty;
+      const fee = (Number(item.fee) || 0) * qty;
+      const itemTotal = barang + fee;
       lines.push(
-        `${idx + 1}. ${item.name} (${item.qty}x) : ${formatRupiah(lineTotal)}${feePart}`
+        `${idx + 1}. ${item.name} (${qty}x) : Harga ${formatRupiah(barang)} + Fee ${formatRupiah(fee)} = *${formatRupiah(itemTotal)}*`
       );
     }
   });
 
   lines.push('');
-  lines.push(`Subtotal Barang : ${formatRupiah(totals.subtotalBarang)}`);
-  if (totals.totalFee > 0) {
-    lines.push(`Total Fee Jastip : ${formatRupiah(totals.totalFee)}`);
-  }
+  lines.push(`Total Harga + Fee : ${formatRupiah(totals.subtotalBarangDanFee)}`);
   if (totals.shippingFee > 0) {
     lines.push(`Ongkir : ${formatRupiah(totals.shippingFee)}`);
   }
-  lines.push(`Total Belanja : ${formatRupiah(totals.totalBelanja)}`);
   if (totals.dpAmount > 0) {
     lines.push(`DP Masuk : -${formatRupiah(totals.dpAmount)}`);
   }
 
-  lines.push('');
-  if (totals.sisaTagihan > 0) {
-    lines.push(`*SISA TAGIHAN : ${formatRupiah(totals.sisaTagihan)}*`);
+  const sisaLabel =
+    totals.shippingFee > 0 ? 'SISA BAYAR' : 'SISA BAYAR (Diluar Ongkir)';
+
+  if (totals.activeCount === 0 && totals.dpAmount > 0) {
+    lines.push(`*REFUND DP (Barang Kosong) : ${formatRupiah(totals.dpAmount)}*`);
+  } else if (totals.sisaTagihan > 0) {
+    lines.push(`*${sisaLabel} : ${formatRupiah(totals.sisaTagihan)}*`);
   } else if (totals.sisaTagihan === 0) {
     lines.push(`*STATUS : LUNAS*`);
   } else {
-    lines.push(`*LEBIH BAYAR / REFUND : ${formatRupiah(Math.abs(totals.sisaTagihan))}*`);
+    lines.push(`*LEBIH BAYAR : ${formatRupiah(Math.abs(totals.sisaTagihan))}*`);
   }
 
   if (order.notes.trim()) {

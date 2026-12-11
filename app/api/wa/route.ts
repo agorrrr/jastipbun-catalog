@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { renderNotaPngBuffer } from '../../lib/nota-image';
 import { formatWaInvoiceMessage } from '../../lib/orders-parser';
 import { readOrdersDb, updateOrderRecord } from '../../lib/orders-store';
 import type { OrderSettings } from '../../lib/types';
@@ -180,12 +181,15 @@ export async function POST(req: Request) {
           );
         }
 
-        const itemsToSend = targetOrders.map((o) => ({
-          orderId: o.id,
-          customerName: o.customerName,
-          phone: o.phoneNormalized || o.phoneRaw,
-          text: customTextMap[o.id] || formatWaInvoiceMessage(o, db.settings),
-        }));
+        const itemsToSend = await Promise.all(
+          targetOrders.map(async (o) => ({
+            orderId: o.id,
+            customerName: o.customerName,
+            phone: o.phoneNormalized || o.phoneRaw,
+            text: customTextMap[o.id] || formatWaInvoiceMessage(o, db.settings),
+            imageBuffer: await renderNotaPngBuffer(o, db.settings),
+          }))
+        );
 
         const results = await sendInvoicesViaCloudAuth(itemsToSend);
         for (const r of results) {
@@ -243,13 +247,18 @@ export async function POST(req: Request) {
           if (!order.phoneNormalized) {
             throw new Error(`Nomor HP tidak valid (${order.phoneRaw})`);
           }
+          const imageBuffer = await renderNotaPngBuffer(order, db.settings);
           if (gw.enabled) {
             await callGateway(gw, '/send', {
               method: 'POST',
-              body: JSON.stringify({ phone: order.phoneNormalized, text: msg }),
+              body: JSON.stringify({
+                phone: order.phoneNormalized,
+                text: msg,
+                imageBase64: imageBuffer.toString('base64'),
+              }),
             });
           } else {
-            await sendWhatsAppText(order.phoneNormalized, msg);
+            await sendWhatsAppText(order.phoneNormalized, msg, imageBuffer);
           }
 
           await updateOrderRecord(order.id, {

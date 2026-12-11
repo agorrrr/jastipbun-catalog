@@ -8,6 +8,8 @@ const nextConfig = {
       'ws',
       '@hapi/boom',
       'qrcode',
+      '@resvg/resvg-js',
+      'satori',
     ],
   },
 };
