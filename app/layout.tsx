@@ -31,7 +31,7 @@ export default function RootLayout({
         />
       </head>
       <body className="min-h-screen bg-cream-100 text-espresso-800 antialiased flex flex-col">
-        <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-xs border-b border-cream-200 px-3 sm:px-4 py-2.5 sm:py-3 shadow-xs">
+        <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-xs border-b border-cream-200 px-3 sm:px-4 py-2.5 sm:py-3 shadow-xs print:hidden">
           <div className="max-w-6xl mx-auto flex items-center justify-between">
             <Link href="/" className="flex items-center gap-2 sm:gap-2.5">
               <img
@@ -70,7 +70,7 @@ export default function RootLayout({
           {children}
         </main>
 
-        <footer className="border-t border-cream-200 bg-white py-5 text-center text-[11px] text-espresso-700/60">
+        <footer className="border-t border-cream-200 bg-white py-5 text-center text-[11px] text-espresso-700/60 print:hidden">
           <p>© {new Date().getFullYear()} Jastipbun (@jastipbunn_).</p>
         </footer>
       </body>

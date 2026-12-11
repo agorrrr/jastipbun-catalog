@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
+import OrdersManager from './OrdersManager';
 import { CatalogPageItem, EventMeta } from '../lib/types';
 import {
   getAllPages,
@@ -21,6 +22,7 @@ export default function AdminPage() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [authError, setAuthError] = useState('');
+  const [activeTab, setActiveTab] = useState<'catalog' | 'orders'>('catalog');
 
   // Data state
   const [pages, setPages] = useState<CatalogPageItem[]>([]);
@@ -371,15 +373,17 @@ export default function AdminPage() {
   }
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       {/* Admin Top Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-cream-200 pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-cream-200 pb-4 print:hidden">
         <div className="flex items-center gap-3">
           <img src="/logo.jpg" alt="Logo" className="w-10 h-10 rounded-full border border-rosebrand-500/50 shadow-xs" />
           <div>
             <h1 className="text-2xl font-bold text-espresso-900">Panel Jastipbun</h1>
             <p className="text-xs text-espresso-700/70">
-              Penyimpanan Cloud Vercel Blob (Semua data tersinkronisasi otomatis ke seluruh HP dan pembeli).
+              {activeTab === 'catalog'
+                ? 'Penyimpanan Cloud Vercel Blob (Semua data tersinkronisasi otomatis ke seluruh HP dan pembeli).'
+                : 'Scan Spreadsheet tiap 1 menit ke Cloud Database, Print Nota & Tagihan WhatsApp.'}
             </p>
           </div>
         </div>
@@ -398,6 +402,35 @@ export default function AdminPage() {
           </button>
         </div>
       </div>
+
+      {/* Menu Switcher */}
+      <div className="flex items-center gap-2 border-b border-cream-200 pb-3 print:hidden">
+        <button
+          onClick={() => setActiveTab('catalog')}
+          className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition ${
+            activeTab === 'catalog'
+              ? 'bg-rosebrand-500 text-white shadow-xs'
+              : 'bg-white text-espresso-800 border border-cream-300 hover:bg-cream-100'
+          }`}
+        >
+          Katalog & Event
+        </button>
+        <button
+          onClick={() => setActiveTab('orders')}
+          className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition ${
+            activeTab === 'orders'
+              ? 'bg-rosebrand-500 text-white shadow-xs'
+              : 'bg-white text-espresso-800 border border-cream-300 hover:bg-cream-100'
+          }`}
+        >
+          Orderan, Print & WA Tagihan
+        </button>
+      </div>
+
+      {activeTab === 'orders' ? (
+        <OrdersManager />
+      ) : (
+        <div className="space-y-8 print:hidden">
 
       {/* Event Management Section */}
       <div className="bg-white rounded-xl border border-cream-200 shadow-xs p-6 space-y-4">
@@ -682,6 +715,8 @@ export default function AdminPage() {
           </div>
         )}
       </div>
+        </div>
+      )}
     </div>
   );
 }
