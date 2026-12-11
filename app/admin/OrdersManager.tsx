@@ -16,6 +16,8 @@ interface WaState {
   error?: string;
   hasSavedAuth: boolean;
   hasGateway?: boolean;
+  cloudCached?: boolean;
+  cloudUpdatedAt?: string;
   isVercel: boolean;
 }
 
@@ -618,9 +620,11 @@ export default function OrdersManager() {
                 }`}
               >
                 {waState.status === 'open'
-                  ? 'Terhubung'
+                  ? waState.cloudCached
+                    ? 'Terhubung (Cloud Cache)'
+                    : 'Terhubung'
                   : isVercel && !waState.hasGateway
-                  ? 'Mode WA Web (wa.me)'
+                  ? 'Menunggu Cache / WA Web'
                   : waState.status === 'qr'
                   ? 'Scan QR'
                   : waState.status === 'connecting'
@@ -629,14 +633,12 @@ export default function OrdersManager() {
               </span>
             </div>
 
-            {isVercel && !waState.hasGateway && (
+            {isVercel && !waState.hasGateway && waState.status !== 'open' && (
               <div className="bg-amber-50/70 border border-amber-200 rounded-lg p-3 text-xs text-amber-900 space-y-2">
-                <p className="font-bold">Kenapa barcode belum muncul di Vercel?</p>
+                <p className="font-bold">Belum ada sesi WhatsApp di Cloud:</p>
                 <p>
-                  Hosting Vercel mematikan koneksi WebSocket WhatsApp secara otomatis. Untuk
-                  memunculkan barcode Baileys &amp; blast otomatis, jalankan{' '}
-                  <code className="font-mono bg-amber-100 px-1 rounded">wa-server.mjs</code> di
-                  Railway / Render / VPS lalu tempel URL-nya di bawah:
+                  Scan QR 1x dari PC (`npm run wa-server` → buka `http://localhost:3001/qr`), nanti
+                  sesi otomatis terupload ke Cloud Vercel. Atau masukkan URL Server Baileys Eksternal:
                 </p>
                 <div className="flex flex-col sm:flex-row gap-2">
                   <input
@@ -652,13 +654,9 @@ export default function OrdersManager() {
                     onClick={handleQuickGatewayConnect}
                     className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg whitespace-nowrap transition"
                   >
-                    {savingSettings ? 'Menghubungkan...' : 'Simpan & Munculkan Barcode'}
+                    {savingSettings ? 'Menghubungkan...' : 'Simpan URL'}
                   </button>
                 </div>
-                <p className="text-[11px] text-amber-800/90">
-                  Atau langsung kirim satuan lewat tombol <strong>Kirim WA (wa.me)</strong> di
-                  setiap kartu order (tanpa perlu server tambahan).
-                </p>
               </div>
             )}
 
@@ -669,6 +667,11 @@ export default function OrdersManager() {
                   {waState.user?.name || 'WhatsApp'}{' '}
                   {waState.user?.id ? `(${waState.user.id.split(':')[0]})` : ''}
                 </strong>
+                {waState.cloudCached && (
+                  <span className="block text-[11px] text-emerald-700 mt-0.5">
+                    Menggunakan cache sesi terenkripsi di Vercel Cloud.
+                  </span>
+                )}
               </div>
             )}
 
@@ -693,37 +696,43 @@ export default function OrdersManager() {
             )}
 
             <div className="flex flex-wrap items-center gap-2 pt-1">
-              {(!isVercel || waState.hasGateway) &&
-                (waState.status !== 'open' ? (
-                  <>
-                    <button
-                      onClick={() => handleConnectWa(false)}
-                      disabled={waState.status === 'connecting'}
-                      className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold rounded-lg transition"
-                    >
-                      {waState.status === 'connecting'
-                        ? 'Menyambungkan...'
-                        : waState.status === 'qr'
-                        ? 'Muat Ulang Koneksi'
-                        : 'Hubungkan WhatsApp'}
-                    </button>
-                    {waState.hasSavedAuth && (
-                      <button
-                        onClick={() => handleConnectWa(true)}
-                        className="px-3 py-2 bg-cream-100 hover:bg-cream-200 text-espresso-800 text-xs font-bold rounded-lg border border-cream-300 transition"
-                      >
-                        Reset & Scan QR Baru
-                      </button>
-                    )}
-                  </>
-                ) : (
+              {waState.status === 'open' ? (
+                <button
+                  onClick={handleDisconnectWa}
+                  className="px-3.5 py-2 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold rounded-lg border border-red-200 transition"
+                >
+                  Putuskan WhatsApp
+                </button>
+              ) : !isVercel || waState.hasGateway ? (
+                <>
                   <button
-                    onClick={handleDisconnectWa}
-                    className="px-3.5 py-2 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold rounded-lg border border-red-200 transition"
+                    onClick={() => handleConnectWa(false)}
+                    disabled={waState.status === 'connecting'}
+                    className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold rounded-lg transition"
                   >
-                    Putuskan WhatsApp
+                    {waState.status === 'connecting'
+                      ? 'Menyambungkan...'
+                      : waState.status === 'qr'
+                      ? 'Muat Ulang Koneksi'
+                      : 'Hubungkan WhatsApp'}
                   </button>
-                ))}
+                  {waState.hasSavedAuth && (
+                    <button
+                      onClick={() => handleConnectWa(true)}
+                      className="px-3 py-2 bg-cream-100 hover:bg-cream-200 text-espresso-800 text-xs font-bold rounded-lg border border-cream-300 transition"
+                    >
+                      Reset & Scan QR Baru
+                    </button>
+                  )}
+                </>
+              ) : (
+                <button
+                  onClick={() => fetchWaStatus()}
+                  className="px-3.5 py-2 bg-cream-100 hover:bg-cream-200 text-espresso-800 text-xs font-bold rounded-lg border border-cream-300 transition"
+                >
+                  Cek Status Cache Cloud
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -1284,7 +1293,7 @@ export default function OrdersManager() {
                       >
                         Kirim WA (wa.me)
                       </button>
-                      {(!isVercel || waState.hasGateway) && (
+                      {(waState.status === 'open' || !isVercel || waState.hasGateway) && (
                         <button
                           onClick={() => handleSendWaBatch([order])}
                           disabled={isSending || waState.status !== 'open'}
@@ -1359,7 +1368,7 @@ export default function OrdersManager() {
               >
                 Buka WA Web (wa.me)
               </button>
-              {(!isVercel || waState.hasGateway) && (
+              {(waState.status === 'open' || !isVercel || waState.hasGateway) && (
                 <button
                   disabled={waState.status !== 'open' || sendingIds.has(previewOrder.id)}
                   onClick={async () => {

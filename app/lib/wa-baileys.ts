@@ -1,7 +1,13 @@
-import fs from 'fs';
-import path from 'path';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import type { WASocket } from '@whiskeysockets/baileys';
 import { getLocalDataDir } from './orders-store';
+import {
+  clearCloudWaAuth,
+  downloadCloudWaAuthToDir,
+  uploadWaAuthDirToCloud,
+} from './wa-cloud-auth';
 
 export type WaConnectionStatus = 'close' | 'connecting' | 'qr' | 'open';
 
@@ -11,6 +17,7 @@ export interface WaPublicState {
   user?: { id?: string; name?: string };
   error?: string;
   hasSavedAuth: boolean;
+  cloudCached?: boolean;
   isVercel: boolean;
 }
 
@@ -76,7 +83,7 @@ export async function ensureWaAutoConnect(): Promise<WaPublicState> {
 
 export async function connectWhatsApp(forceFresh = false): Promise<WaPublicState> {
   if (process.env.VERCEL) {
-    wa.error = 'WhatsApp Baileys tidak dapat berjalan di Vercel serverless. Jalankan server lokal di PC.';
+    wa.error = 'Scan QR baru dilakukan dari lokal lalu otomatis diupload ke Vercel Cloud.';
     return getWaState();
   }
 
@@ -152,7 +159,6 @@ export async function connectWhatsApp(forceFresh = false): Promise<WaPublicState
     sock.ev.on('creds.update', saveCreds);
 
     sock.ev.on('connection.update', async (update) => {
-      // Ignore events from stale sockets replaced by newer connections
       if (wa.sock !== sock) return;
 
       const { connection, lastDisconnect, qr } = update;
@@ -176,6 +182,10 @@ export async function connectWhatsApp(forceFresh = false): Promise<WaPublicState
           id: sock.user?.id,
           name: sock.user?.name,
         };
+        // Auto-sync paired auth cache up to Vercel Blob if token is configured
+        setTimeout(() => {
+          void uploadWaAuthDirToCloud(authDir, wa.user).catch(() => {});
+        }, 2500);
       } else if (connection === 'close') {
         const statusCode = (
           lastDisconnect?.error as { output?: { statusCode?: number }; message?: string }
@@ -243,6 +253,7 @@ export async function disconnectWhatsApp(): Promise<WaPublicState> {
   if (fs.existsSync(authDir)) {
     fs.rmSync(authDir, { recursive: true, force: true });
   }
+  await clearCloudWaAuth().catch(() => {});
 
   wa.status = 'close';
   wa.qrDataUrl = undefined;
@@ -253,14 +264,11 @@ export async function disconnectWhatsApp(): Promise<WaPublicState> {
   return getWaState();
 }
 
-export async function sendWhatsAppText(
+async function resolveAndSendText(
+  sock: WASocket,
   phoneNormalized: string,
   text: string
 ): Promise<{ jid: string; messageId?: string }> {
-  if (!wa.sock || wa.status !== 'open') {
-    throw new Error('WhatsApp belum terhubung. Scan QR terlebih dahulu.');
-  }
-
   const digits = phoneNormalized.replace(/\D/g, '');
   if (!digits || digits.length < 9) {
     throw new Error(`Nomor HP tidak valid: ${phoneNormalized}`);
@@ -268,7 +276,7 @@ export async function sendWhatsAppText(
 
   let targetJid = `${digits}@s.whatsapp.net`;
   try {
-    const lookup = await wa.sock.onWhatsApp(digits);
+    const lookup = await sock.onWhatsApp(digits);
     const match = lookup?.[0];
     if (match && !match.exists) {
       throw new Error(`Nomor ${digits} tidak terdaftar di WhatsApp`);
@@ -280,12 +288,157 @@ export async function sendWhatsAppText(
     if (err instanceof Error && err.message.includes('tidak terdaftar')) {
       throw err;
     }
-    // Fall back to canonical WhatsApp JID if usync lookup transiently fails
   }
 
-  const sent = await wa.sock.sendMessage(targetJid, { text });
+  const sent = await sock.sendMessage(targetJid, { text });
   return {
     jid: targetJid,
     messageId: sent?.key?.id || undefined,
   };
+}
+
+export async function sendWhatsAppText(
+  phoneNormalized: string,
+  text: string
+): Promise<{ jid: string; messageId?: string }> {
+  if (!wa.sock || wa.status !== 'open') {
+    throw new Error('WhatsApp belum terhubung. Scan QR terlebih dahulu.');
+  }
+  return resolveAndSendText(wa.sock, phoneNormalized, text);
+}
+
+export async function sendInvoicesViaCloudAuth(
+  items: Array<{ orderId: string; customerName: string; phone: string; text: string }>
+): Promise<
+  Array<{
+    orderId: string;
+    customerName: string;
+    phone: string;
+    ok: boolean;
+    error?: string;
+  }>
+> {
+  const tmpDir = path.join(os.tmpdir(), `jastipbun-wa-${Date.now()}`);
+  const loaded = await downloadCloudWaAuthToDir(tmpDir);
+  if (!loaded) {
+    throw new Error('Cache login WhatsApp belum diupload ke cloud.');
+  }
+
+  const [baileys, pinoMod] = await Promise.all([
+    import('@whiskeysockets/baileys'),
+    import('pino'),
+  ]);
+  const {
+    default: makeWASocket,
+    useMultiFileAuthState,
+    DisconnectReason,
+    fetchLatestWaWebVersion,
+    Browsers,
+  } = baileys;
+  const pino = pinoMod.default;
+
+  let sock: WASocket | null = null;
+  try {
+    const { state, saveCreds } = await useMultiFileAuthState(tmpDir);
+    let version: [number, number, number] | undefined;
+    try {
+      const latest = await fetchLatestWaWebVersion();
+      if (latest?.version) version = latest.version;
+    } catch {
+      // use default
+    }
+
+    sock = makeWASocket({
+      ...(version ? { version } : {}),
+      auth: state,
+      logger: pino({ level: 'silent' }) as never,
+      browser: Browsers.windows('Chrome'),
+      syncFullHistory: false,
+      shouldSyncHistoryMessage: () => false,
+      fireInitQueries: false,
+      markOnlineOnConnect: false,
+      reconnect: false,
+    });
+
+    sock.ev.on('creds.update', saveCreds);
+
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        reject(new Error('Timeout menyambungkan WhatsApp dari cache cloud'));
+      }, 20000);
+
+      sock!.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
+        if (qr) {
+          clearTimeout(timer);
+          await clearCloudWaAuth().catch(() => {});
+          reject(new Error('Sesi WA kadaluarsa / butuh scan QR baru.'));
+          return;
+        }
+        if (connection === 'open') {
+          clearTimeout(timer);
+          resolve();
+        } else if (connection === 'close') {
+          const code = (
+            lastDisconnect?.error as { output?: { statusCode?: number }; message?: string }
+          )?.output?.statusCode;
+          clearTimeout(timer);
+          if (code === DisconnectReason.loggedOut || code === 401) {
+            await clearCloudWaAuth().catch(() => {});
+            reject(new Error('Sesi WhatsApp logout dari HP. Scan QR ulang lalu upload cache baru.'));
+          } else {
+            reject(new Error(lastDisconnect?.error?.message || 'Koneksi WA ke server gagal'));
+          }
+        }
+      });
+    });
+
+    // Brief settle before sending
+    await new Promise((r) => setTimeout(r, 600));
+
+    const results: Array<{
+      orderId: string;
+      customerName: string;
+      phone: string;
+      ok: boolean;
+      error?: string;
+    }> = [];
+
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      try {
+        await resolveAndSendText(sock, item.phone, item.text);
+        results.push({
+          orderId: item.orderId,
+          customerName: item.customerName,
+          phone: item.phone,
+          ok: true,
+        });
+      } catch (err: unknown) {
+        results.push({
+          orderId: item.orderId,
+          customerName: item.customerName,
+          phone: item.phone,
+          ok: false,
+          error: err instanceof Error ? err.message : 'Gagal kirim WA',
+        });
+      }
+
+      if (i < items.length - 1) {
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+    }
+
+    // Wait briefly for Signal ratchet key writes to flush, then persist updated cache to Blob
+    await new Promise((r) => setTimeout(r, 800));
+    await uploadWaAuthDirToCloud(tmpDir, sock.user || loaded.user).catch((err) => {
+      console.error('Failed saving updated WA auth to cloud:', err);
+    });
+
+    return results;
+  } finally {
+    if (sock) {
+      await sock.end(undefined).catch(() => {});
+    }
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 }

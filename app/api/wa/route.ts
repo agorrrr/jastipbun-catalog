@@ -7,11 +7,14 @@ import {
   disconnectWhatsApp,
   ensureWaAutoConnect,
   getWaState,
+  sendInvoicesViaCloudAuth,
   sendWhatsAppText,
 } from '../../lib/wa-baileys';
+import { clearCloudWaAuth, getCloudWaMeta } from '../../lib/wa-cloud-auth';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
+export const maxDuration = 60;
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -81,10 +84,14 @@ export async function GET() {
   }
 
   if (process.env.VERCEL) {
+    const cloudMeta = await getCloudWaMeta();
     return NextResponse.json(
       {
-        status: 'close',
-        hasSavedAuth: false,
+        status: cloudMeta ? 'open' : 'close',
+        user: cloudMeta?.user,
+        cloudCached: Boolean(cloudMeta),
+        cloudUpdatedAt: cloudMeta?.updatedAt,
+        hasSavedAuth: Boolean(cloudMeta),
         hasGateway: false,
         isVercel: true,
       },
@@ -141,34 +148,83 @@ export async function POST(req: Request) {
           state: { ...(remote.state || remote), hasGateway: true, isVercel: Boolean(process.env.VERCEL) },
         });
       }
+      if (process.env.VERCEL) {
+        await clearCloudWaAuth();
+        return NextResponse.json({
+          success: true,
+          state: { status: 'close', cloudCached: false, hasSavedAuth: false, hasGateway: false, isVercel: true },
+        });
+      }
       const state = await disconnectWhatsApp();
       return NextResponse.json({ success: true, state: { ...state, hasGateway: !process.env.VERCEL } });
     }
 
     if (action === 'send_invoices') {
-      if (!gw.enabled && process.env.VERCEL) {
-        return NextResponse.json(
-          {
-            error:
-              'Baileys belum tersambung ke Server Eksternal. Isi URL Server Baileys di Pengaturan atau gunakan tombol Kirim WA Web (wa.me).',
-          },
-          { status: 400 }
-        );
-      }
-
-      if (!gw.enabled && getWaState().status !== 'open') {
-        return NextResponse.json(
-          { error: 'WhatsApp belum terhubung. Scan QR terlebih dahulu.', state: getWaState() },
-          { status: 400 }
-        );
-      }
-
       const orderIds: string[] = Array.isArray(payload?.orderIds) ? payload.orderIds : [];
       const customTextMap: Record<string, string> = payload?.customTextMap || {};
       const targetOrders = db.orders.filter((o) => orderIds.includes(o.id));
 
       if (targetOrders.length === 0) {
         return NextResponse.json({ error: 'Tidak ada order terpilih' }, { status: 400 });
+      }
+
+      // Path A: Vercel using uploaded encrypted cloud WA session cache
+      if (!gw.enabled && process.env.VERCEL) {
+        const cloudMeta = await getCloudWaMeta();
+        if (!cloudMeta) {
+          return NextResponse.json(
+            {
+              error: 'Cache login WhatsApp belum ada di cloud. Scan QR dari lokal dulu.',
+            },
+            { status: 400 }
+          );
+        }
+
+        const itemsToSend = targetOrders.map((o) => ({
+          orderId: o.id,
+          customerName: o.customerName,
+          phone: o.phoneNormalized || o.phoneRaw,
+          text: customTextMap[o.id] || formatWaInvoiceMessage(o, db.settings),
+        }));
+
+        const results = await sendInvoicesViaCloudAuth(itemsToSend);
+        for (const r of results) {
+          if (r.ok) {
+            await updateOrderRecord(r.orderId, {
+              waStatus: 'terkirim',
+              waSentAt: new Date().toISOString(),
+              waError: undefined,
+            });
+          } else {
+            await updateOrderRecord(r.orderId, {
+              waStatus: 'gagal',
+              waError: r.error || 'Gagal kirim WA',
+            });
+          }
+        }
+
+        const updatedMeta = await getCloudWaMeta();
+        return NextResponse.json({
+          success: true,
+          results,
+          db: await readOrdersDb(),
+          state: {
+            status: updatedMeta ? 'open' : 'close',
+            user: updatedMeta?.user,
+            cloudCached: Boolean(updatedMeta),
+            hasSavedAuth: Boolean(updatedMeta),
+            hasGateway: false,
+            isVercel: true,
+          },
+        });
+      }
+
+      // Path B: External gateway OR Local live socket
+      if (!gw.enabled && getWaState().status !== 'open') {
+        return NextResponse.json(
+          { error: 'WhatsApp belum terhubung. Scan QR terlebih dahulu.', state: getWaState() },
+          { status: 400 }
+        );
       }
 
       const results: Array<{

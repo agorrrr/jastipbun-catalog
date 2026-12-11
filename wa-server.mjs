@@ -9,6 +9,10 @@ import makeWASocket, {
 } from '@whiskeysockets/baileys';
 import QRCode from 'qrcode';
 import pino from 'pino';
+import {
+  clearCloudWaAuth,
+  uploadWaAuthDirToCloud,
+} from './app/lib/wa-cloud-auth.ts';
 
 const PORT = Number(process.env.PORT || 3001);
 const AUTH_DIR = path.resolve(process.env.WA_AUTH_DIR || './wa-auth');
@@ -20,6 +24,8 @@ const state = {
   qrDataUrl: undefined,
   user: undefined,
   error: undefined,
+  cloudUploaded: false,
+  cloudUploadError: undefined,
   reconnectAttempts: 0,
   reconnectTimer: null,
   manualStop: false,
@@ -36,8 +42,22 @@ function publicState() {
     qrDataUrl: state.qrDataUrl,
     user: state.user,
     error: state.error,
+    cloudUploaded: state.cloudUploaded,
+    cloudUploadError: state.cloudUploadError,
     hasSavedAuth: hasSavedAuth(),
   };
+}
+
+async function syncAuthToCloud() {
+  try {
+    const res = await uploadWaAuthDirToCloud(AUTH_DIR, state.user);
+    state.cloudUploaded = true;
+    state.cloudUploadError = undefined;
+    console.log(`Cloud cache uploaded (${res.fileCount} files) at ${res.updatedAt}`);
+  } catch (err) {
+    state.cloudUploadError = err instanceof Error ? err.message : 'Gagal upload ke cloud';
+    console.error('Upload cloud cache failed:', state.cloudUploadError);
+  }
 }
 
 async function connectWa(forceFresh = false) {
@@ -47,6 +67,8 @@ async function connectWa(forceFresh = false) {
   state.connecting = true;
   state.manualStop = false;
   state.error = undefined;
+  state.cloudUploaded = false;
+  state.cloudUploadError = undefined;
   if (state.reconnectTimer) {
     clearTimeout(state.reconnectTimer);
     state.reconnectTimer = null;
@@ -91,7 +113,7 @@ async function connectWa(forceFresh = false) {
       if (state.sock !== sock) return;
 
       if (qr) {
-        state.qrDataUrl = await QRCode.toDataURL(qr, { margin: 2, width: 280 });
+        state.qrDataUrl = await QRCode.toDataURL(qr, { margin: 2, width: 320 });
         state.status = 'qr';
         state.error = undefined;
       }
@@ -102,6 +124,8 @@ async function connectWa(forceFresh = false) {
         state.reconnectAttempts = 0;
         state.error = undefined;
         state.user = { id: sock.user?.id, name: sock.user?.name };
+        console.log('WhatsApp terhubung:', state.user?.id || '');
+        setTimeout(() => void syncAuthToCloud(), 2500);
       } else if (connection === 'close') {
         const code = lastDisconnect?.error?.output?.statusCode;
         state.qrDataUrl = undefined;
@@ -111,9 +135,10 @@ async function connectWa(forceFresh = false) {
           if (fs.existsSync(AUTH_DIR)) {
             fs.rmSync(AUTH_DIR, { recursive: true, force: true });
           }
+          await clearCloudWaAuth().catch(() => {});
           state.status = 'close';
           state.sock = null;
-          state.error = 'Sesi WhatsApp logout. Silakan hubungkan & scan QR ulang.';
+          state.error = 'Sesi WhatsApp logout. Scan QR ulang.';
           return;
         }
 
@@ -151,10 +176,12 @@ async function disconnectWa() {
   if (fs.existsSync(AUTH_DIR)) {
     fs.rmSync(AUTH_DIR, { recursive: true, force: true });
   }
+  await clearCloudWaAuth().catch(() => {});
   state.status = 'close';
   state.qrDataUrl = undefined;
   state.user = undefined;
   state.error = undefined;
+  state.cloudUploaded = false;
   state.reconnectAttempts = 0;
 }
 
@@ -187,19 +214,93 @@ function sendJson(res, statusCode, payload) {
   res.end(JSON.stringify(payload));
 }
 
+const QR_HTML = `<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Login WhatsApp Jastipbun</title>
+<style>
+  body { font-family: system-ui, sans-serif; background:#F6F3EF; color:#2A201E; display:flex; align-items:center; justify-content:center; min-height:100vh; margin:0; padding:16px; }
+  .card { background:#fff; border:1px solid #EEE9E2; border-radius:16px; padding:24px; max-width:420px; width:100%; text-align:center; box-shadow:0 4px 20px rgba(0,0,0,0.06); }
+  h1 { font-size:18px; margin:0 0 6px; }
+  p { font-size:13px; color:#534542; margin:6px 0; }
+  img { width:260px; height:260px; border:1px solid #E2DBD2; border-radius:12px; padding:8px; margin:14px auto; display:block; }
+  .ok { background:#ECFDF5; border:1px solid #6EE7B7; color:#065F46; padding:12px; border-radius:10px; font-weight:600; font-size:13px; margin-top:12px; }
+  .err { background:#FEF2F2; border:1px solid #FCA5A5; color:#991B1B; padding:10px; border-radius:10px; font-size:12px; margin-top:10px; }
+  button { margin-top:12px; padding:8px 16px; border:0; border-radius:8px; background:#B8727E; color:#fff; font-weight:700; cursor:pointer; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Login WhatsApp Jastipbun</h1>
+  <p id="sub">Memuat QR Code...</p>
+  <div id="qrWrap"></div>
+  <div id="msg"></div>
+  <button onclick="resetQr()">Reset QR Baru</button>
+</div>
+<script>
+async function poll() {
+  try {
+    const s = await (await fetch('/status')).json();
+    const sub = document.getElementById('sub');
+    const qrWrap = document.getElementById('qrWrap');
+    const msg = document.getElementById('msg');
+    if (s.status === 'qr' && s.qrDataUrl) {
+      sub.textContent = 'Scan QR lewat WhatsApp HP -> Perangkat Tertaut';
+      qrWrap.innerHTML = '<img src="' + s.qrDataUrl + '" alt="QR WhatsApp" />';
+      msg.innerHTML = '';
+    } else if (s.status === 'open') {
+      sub.textContent = 'WhatsApp terhubung: ' + (s.user?.id ? s.user.id.split(':')[0] : '');
+      qrWrap.innerHTML = '';
+      if (s.cloudUploaded) {
+        msg.innerHTML = '<div class="ok">Sesi WA berhasil diupload ke Cloud Vercel. Sekarang buka jastipbun-catalog.vercel.app/admin untuk kirim tagihan otomatis.</div>';
+      } else if (s.cloudUploadError) {
+        msg.innerHTML = '<div class="err">Gagal upload cache: ' + s.cloudUploadError + '</div>';
+      } else {
+        msg.innerHTML = '<div class="ok">Menyinkronkan sesi ke Cloud Vercel...</div>';
+      }
+    } else if (s.status === 'connecting') {
+      sub.textContent = 'Menyambungkan ke server WhatsApp...';
+      qrWrap.innerHTML = '';
+    } else {
+      sub.textContent = s.error || 'Menyiapkan koneksi...';
+      qrWrap.innerHTML = '';
+    }
+  } catch (e) {}
+}
+async function resetQr() {
+  await fetch('/connect', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ forceFresh:true }) });
+  poll();
+}
+poll();
+setInterval(poll, 1500);
+</script>
+</body>
+</html>`;
+
 const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') {
     return sendJson(res, 200, { ok: true });
   }
 
-  if (TOKEN) {
+  const url = (req.url || '/').split('?')[0];
+
+  if (req.method === 'GET' && url === '/qr') {
+    if (state.status === 'close' && !state.connecting) {
+      void connectWa(false);
+    }
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(QR_HTML);
+    return;
+  }
+
+  if (TOKEN && url !== '/qr') {
     const auth = req.headers.authorization || '';
     if (auth !== `Bearer ${TOKEN}`) {
       return sendJson(res, 401, { error: 'Unauthorized gateway token' });
     }
   }
-
-  const url = (req.url || '/').split('?')[0];
 
   try {
     if (req.method === 'GET' && (url === '/' || url === '/status')) {
@@ -209,7 +310,6 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && url === '/connect') {
       const body = await readJsonBody(req);
       await connectWa(Boolean(body.forceFresh));
-      // Wait briefly so QR image is ready immediately on first response when possible
       for (let i = 0; i < 8; i++) {
         if (state.status === 'qr' || state.status === 'open') break;
         await new Promise((r) => setTimeout(r, 350));
@@ -256,8 +356,6 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`Jastipbun Baileys WA Server listening on port ${PORT}`);
-  if (hasSavedAuth()) {
-    void connectWa(false);
-  }
+  console.log(`WA QR Login page: http://localhost:${PORT}/qr`);
+  void connectWa(false);
 });
