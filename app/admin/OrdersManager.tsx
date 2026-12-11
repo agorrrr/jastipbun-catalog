@@ -50,6 +50,7 @@ export default function OrdersManager() {
   const [showSettings, setShowSettings] = useState(false);
   const [settingsDraft, setSettingsDraft] = useState<OrderSettings>(DEFAULT_ORDER_SETTINGS);
   const [savingSettings, setSavingSettings] = useState(false);
+  const [quickGatewayUrl, setQuickGatewayUrl] = useState('');
 
   // Preview WA modal
   const [previewOrder, setPreviewOrder] = useState<OrderRecord | null>(null);
@@ -164,6 +165,30 @@ export default function OrdersManager() {
         const data = await res.json();
         setDb(data.db);
         setShowSettings(false);
+        await fetchWaStatus();
+      }
+    } finally {
+      setSavingSettings(false);
+    }
+  }
+
+  async function handleQuickGatewayConnect() {
+    const clean = quickGatewayUrl.trim();
+    if (!clean) {
+      alert('Masukkan URL server Baileys (misal dari Railway / Render / VPS).');
+      return;
+    }
+    setSavingSettings(true);
+    try {
+      const res = await fetch('/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'update_settings', payload: { waGatewayUrl: clean } }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setDb(data.db);
+        await handleConnectWa(false);
       }
     } finally {
       setSavingSettings(false);
@@ -605,13 +630,34 @@ export default function OrdersManager() {
             </div>
 
             {isVercel && !waState.hasGateway && (
-              <div className="bg-amber-50/70 border border-amber-200 rounded-lg p-3 text-xs text-amber-900 space-y-1">
-                <p className="font-bold">Info Baileys di Vercel:</p>
+              <div className="bg-amber-50/70 border border-amber-200 rounded-lg p-3 text-xs text-amber-900 space-y-2">
+                <p className="font-bold">Kenapa barcode belum muncul di Vercel?</p>
                 <p>
-                  Vercel serverless memutus koneksi WebSocket WhatsApp, jadi blast Baileys otomatis
-                  butuh link Server Baileys Eksternal (Railway/VPS) di Pengaturan. Tanpa server
-                  eksternal, pakai tombol <strong>Kirim WA (wa.me)</strong> di setiap order untuk
-                  buka chat &amp; isi tagihan otomatis.
+                  Hosting Vercel mematikan koneksi WebSocket WhatsApp secara otomatis. Untuk
+                  memunculkan barcode Baileys &amp; blast otomatis, jalankan{' '}
+                  <code className="font-mono bg-amber-100 px-1 rounded">wa-server.mjs</code> di
+                  Railway / Render / VPS lalu tempel URL-nya di bawah:
+                </p>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    placeholder="https://nama-wa-server.up.railway.app"
+                    value={quickGatewayUrl}
+                    onChange={(e) => setQuickGatewayUrl(e.target.value)}
+                    className="flex-1 text-xs border border-amber-300 rounded-lg px-2.5 py-1.5 bg-white text-espresso-900 focus:outline-none focus:ring-2 focus:ring-rosebrand-500"
+                  />
+                  <button
+                    type="button"
+                    disabled={savingSettings}
+                    onClick={handleQuickGatewayConnect}
+                    className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg whitespace-nowrap transition"
+                  >
+                    {savingSettings ? 'Menghubungkan...' : 'Simpan & Munculkan Barcode'}
+                  </button>
+                </div>
+                <p className="text-[11px] text-amber-800/90">
+                  Atau langsung kirim satuan lewat tombol <strong>Kirim WA (wa.me)</strong> di
+                  setiap kartu order (tanpa perlu server tambahan).
                 </p>
               </div>
             )}

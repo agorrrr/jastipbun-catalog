@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start"
+    "start": "next start",
+    "wa-server": "node wa-server.mjs"
   },
   "dependencies": {
     "@vercel/blob": "^2.9.0",
