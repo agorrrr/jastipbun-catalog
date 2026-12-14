@@ -1,8 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { del, list, put } from '@vercel/blob';
+import { getGistConfig, readGistFile, writeGistFile } from './cloud-gist.mjs';
 
+const WA_SESSION_GIST_FILE = 'wa-session.enc';
 const WA_SESSION_BLOB_NAME = 'data/wa-session.enc';
 
 export interface CloudWaUser {
@@ -17,45 +20,59 @@ export interface CloudWaBundle {
   files: Record<string, string>;
 }
 
-function getBlobToken(): string {
-  if (process.env.BLOB_READ_WRITE_TOKEN) {
-    return process.env.BLOB_READ_WRITE_TOKEN;
-  }
+function readEnvOrLocal(key: string): string {
+  if (process.env[key]) return process.env[key] as string;
   const envPath = path.join(process.cwd(), '.env.local');
   if (fs.existsSync(envPath)) {
     const raw = fs.readFileSync(envPath, 'utf8');
-    const match = raw.match(/^BLOB_READ_WRITE_TOKEN=["']?([^"'\r\n]+)["']?/m);
+    const re = new RegExp(`^${key}=["']?([^"'\\r\\n]+)["']?`, 'm');
+    const match = raw.match(re);
     if (match?.[1]) {
-      process.env.BLOB_READ_WRITE_TOKEN = match[1];
+      process.env[key] = match[1];
       return match[1];
     }
   }
   return '';
 }
 
-function deriveKey(token: string): Buffer {
-  return createHash('sha256').update(`jastipbun-wa:${token}`).digest();
+function getSecretSeed(): string {
+  return (
+    readEnvOrLocal('WA_AUTH_SECRET') ||
+    readEnvOrLocal('BLOB_READ_WRITE_TOKEN') ||
+    readEnvOrLocal('STORAGE_GITHUB_TOKEN')
+  );
 }
 
-function encryptPayload(bundle: CloudWaBundle, token: string): string {
+function deriveKey(secret: string): Buffer {
+  return createHash('sha256').update(`jastipbun-wa:${secret}`).digest();
+}
+
+function encryptPayload(bundle: CloudWaBundle, secret: string): string {
   const iv = randomBytes(12);
-  const key = deriveKey(token);
+  const key = deriveKey(secret);
   const cipher = createCipheriv('aes-256-gcm', key, iv);
-  const plaintext = Buffer.from(JSON.stringify(bundle), 'utf8');
-  const encrypted = Buffer.concat([cipher.update(plaintext), cipher.final()]);
+  const compressed = gzipSync(Buffer.from(JSON.stringify(bundle), 'utf8'));
+  const encrypted = Buffer.concat([cipher.update(compressed), cipher.final()]);
   const tag = cipher.getAuthTag();
 
   return JSON.stringify({
-    v: 1,
+    v: 2,
+    gz: true,
     iv: iv.toString('base64'),
     tag: tag.toString('base64'),
     data: encrypted.toString('base64'),
   });
 }
 
-function decryptPayload(rawJson: string, token: string): CloudWaBundle {
-  const env = JSON.parse(rawJson) as { iv: string; tag: string; data: string };
-  const key = deriveKey(token);
+function decryptPayload(rawJson: string, secret: string): CloudWaBundle {
+  const env = JSON.parse(rawJson) as {
+    v?: number;
+    gz?: boolean;
+    iv: string;
+    tag: string;
+    data: string;
+  };
+  const key = deriveKey(secret);
   const decipher = createDecipheriv(
     'aes-256-gcm',
     key,
@@ -66,16 +83,17 @@ function decryptPayload(rawJson: string, token: string): CloudWaBundle {
     decipher.update(Buffer.from(env.data, 'base64')),
     decipher.final(),
   ]);
-  return JSON.parse(decrypted.toString('utf8')) as CloudWaBundle;
+  const plain = env.gz ? gunzipSync(decrypted) : decrypted;
+  return JSON.parse(plain.toString('utf8')) as CloudWaBundle;
 }
 
 export async function uploadWaAuthDirToCloud(
   authDir: string,
   user?: CloudWaUser
 ): Promise<{ fileCount: number; updatedAt: string }> {
-  const token = getBlobToken();
-  if (!token) {
-    throw new Error('BLOB_READ_WRITE_TOKEN tidak ditemukan');
+  const secret = getSecretSeed();
+  if (!secret) {
+    throw new Error('Server encryption secret tidak ditemukan');
   }
   if (!fs.existsSync(path.join(authDir, 'creds.json'))) {
     throw new Error('File creds.json belum siap untuk diupload');
@@ -91,7 +109,17 @@ export async function uploadWaAuthDirToCloud(
   }
 
   const updatedAt = new Date().toISOString();
-  const cipherJson = encryptPayload({ v: 1, updatedAt, user, files }, token);
+  const cipherJson = encryptPayload({ v: 2, updatedAt, user, files }, secret);
+
+  if (getGistConfig().enabled) {
+    await writeGistFile(WA_SESSION_GIST_FILE, cipherJson);
+    return { fileCount: Object.keys(files).length, updatedAt };
+  }
+
+  const blobToken = readEnvOrLocal('BLOB_READ_WRITE_TOKEN');
+  if (!blobToken) {
+    throw new Error('Storage cloud belum dikonfigurasi');
+  }
 
   await put(WA_SESSION_BLOB_NAME, cipherJson, {
     access: 'public',
@@ -104,8 +132,17 @@ export async function uploadWaAuthDirToCloud(
 }
 
 async function fetchCloudBundle(): Promise<CloudWaBundle | null> {
-  const token = getBlobToken();
-  if (!token) return null;
+  const secret = getSecretSeed();
+  if (!secret) return null;
+
+  if (getGistConfig().enabled) {
+    const rawText = await readGistFile(WA_SESSION_GIST_FILE);
+    if (!rawText) return null;
+    return decryptPayload(rawText, secret);
+  }
+
+  const blobToken = readEnvOrLocal('BLOB_READ_WRITE_TOKEN');
+  if (!blobToken) return null;
 
   const { blobs } = await list({ prefix: WA_SESSION_BLOB_NAME, limit: 5 });
   const target = blobs.find((b) => b.pathname === WA_SESSION_BLOB_NAME);
@@ -115,7 +152,7 @@ async function fetchCloudBundle(): Promise<CloudWaBundle | null> {
   if (!res.ok) return null;
 
   const rawText = await res.text();
-  return decryptPayload(rawText, token);
+  return decryptPayload(rawText, secret);
 }
 
 export async function getCloudWaMeta(): Promise<{
@@ -146,7 +183,6 @@ export async function downloadCloudWaAuthToDir(targetDir: string): Promise<{
 
   fs.mkdirSync(targetDir, { recursive: true });
   for (const [name, content] of Object.entries(bundle.files)) {
-    // Guard against path traversal in unpacked auth filenames
     const safeName = path.basename(name);
     fs.writeFileSync(path.join(targetDir, safeName), content, 'utf8');
   }
@@ -154,8 +190,12 @@ export async function downloadCloudWaAuthToDir(targetDir: string): Promise<{
 }
 
 export async function clearCloudWaAuth(): Promise<void> {
-  const token = getBlobToken();
-  if (!token) return;
+  if (getGistConfig().enabled) {
+    await writeGistFile(WA_SESSION_GIST_FILE, null);
+    return;
+  }
+  const blobToken = readEnvOrLocal('BLOB_READ_WRITE_TOKEN');
+  if (!blobToken) return;
   const { blobs } = await list({ prefix: WA_SESSION_BLOB_NAME, limit: 10 });
   const urls = blobs.filter((b) => b.pathname === WA_SESSION_BLOB_NAME).map((b) => b.url);
   if (urls.length > 0) {

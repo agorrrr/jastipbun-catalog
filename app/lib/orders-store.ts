@@ -1,8 +1,9 @@
-import fs from 'fs';
-import os from 'os';
-import path from 'path';
-import { createHash } from 'crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { list, put } from '@vercel/blob';
+import { getGistConfig, readGistFile, writeGistFile } from './cloud-gist.mjs';
 import type { OrderRecord, OrderSettings, OrdersDb } from './types';
 import {
   DEFAULT_FLAT_FEE,
@@ -15,6 +16,7 @@ import {
   splitOrderItems,
 } from './orders-parser';
 
+const ORDERS_GIST_FILE = 'orders.json';
 const ORDERS_BLOB_NAME = 'data/orders.json';
 
 interface OrdersRuntime {
@@ -28,6 +30,10 @@ if (!g.__jastipbunOrdersRuntime) {
   g.__jastipbunOrdersRuntime = { lock: Promise.resolve(), isSyncing: false };
 }
 const runtime = g.__jastipbunOrdersRuntime;
+
+function useGistStorage(): boolean {
+  return getGistConfig().enabled;
+}
 
 function useBlobStorage(): boolean {
   return Boolean(process.env.BLOB_READ_WRITE_TOKEN);
@@ -57,7 +63,6 @@ function normalizeDb(parsed?: Partial<OrdersDb>): OrdersDb {
   };
   let orders = Array.isArray(parsed?.orders) ? parsed.orders : [];
 
-  // One-time upgrade: set flat fee 15.000/item on existing unpriced-fee orders
   if (!settings.flatFeeMigrated) {
     if (!settings.defaultFeePerItem || settings.defaultFeePerItem === 0) {
       settings.defaultFeePerItem = DEFAULT_FLAT_FEE;
@@ -86,6 +91,12 @@ function normalizeDb(parsed?: Partial<OrdersDb>): OrdersDb {
 }
 
 export async function readOrdersDb(): Promise<OrdersDb> {
+  if (useGistStorage()) {
+    const raw = await readGistFile(ORDERS_GIST_FILE);
+    if (!raw) return normalizeDb();
+    return normalizeDb(JSON.parse(raw) as Partial<OrdersDb>);
+  }
+
   if (useBlobStorage()) {
     const { blobs } = await list({ prefix: ORDERS_BLOB_NAME, limit: 5 });
     const target = blobs.find((b) => b.pathname === ORDERS_BLOB_NAME);
@@ -109,6 +120,11 @@ export async function readOrdersDb(): Promise<OrdersDb> {
 }
 
 async function writeOrdersDb(db: OrdersDb): Promise<void> {
+  if (useGistStorage()) {
+    await writeGistFile(ORDERS_GIST_FILE, JSON.stringify(db));
+    return;
+  }
+
   if (useBlobStorage()) {
     await put(ORDERS_BLOB_NAME, JSON.stringify(db), {
       access: 'public',
@@ -235,11 +251,16 @@ export async function syncOrdersFromSpreadsheet(): Promise<{
       if (newOrders.length > 0) {
         db.orders = [...db.orders, ...newOrders];
       }
+      const hadPrevError = Boolean(db.lastSyncError);
       db.lastSyncAt = nowIso;
       db.lastSyncAdded = newOrders.length;
       db.lastSyncTotalRows = dataRows.length;
       db.lastSyncError = undefined;
-      await writeOrdersDb(db);
+
+      // Avoid needless writes when nothing changed unless clearing previous error or first sync
+      if (newOrders.length > 0 || hadPrevError || !initialDb.lastSyncAt) {
+        await writeOrdersDb(db);
+      }
 
       return {
         added: newOrders.length,
