@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { renderNotaPngBuffer } from '../../lib/nota-image';
-import { formatWaInvoiceMessage } from '../../lib/orders-parser';
+import { formatWaInvoiceMessage, normalizePhone } from '../../lib/orders-parser';
 import { readOrdersDb, updateOrderRecord } from '../../lib/orders-store';
 import type { OrderSettings } from '../../lib/types';
 import {
@@ -158,6 +158,94 @@ export async function POST(req: Request) {
       }
       const state = await disconnectWhatsApp();
       return NextResponse.json({ success: true, state: { ...state, hasGateway: !process.env.VERCEL } });
+    }
+
+    if (action === 'send_custom') {
+      const customerName = String(payload?.customerName || '').trim() || 'Customer';
+      const phoneRaw = String(payload?.phone || '').trim();
+      const text = String(payload?.text || '').trim();
+      const imageDataUrl = String(payload?.imageDataUrl || '').trim();
+
+      const phoneNorm = normalizePhone(phoneRaw);
+      if (!phoneNorm) {
+        return NextResponse.json(
+          { error: `Nomor WhatsApp tidak valid (${phoneRaw || 'kosong'})` },
+          { status: 400 }
+        );
+      }
+      if (!text && !imageDataUrl) {
+        return NextResponse.json(
+          { error: 'Isi pesan atau gambar bukti wajib ada' },
+          { status: 400 }
+        );
+      }
+
+      let imageBuffer: Buffer | undefined;
+      let imageMime = 'image/jpeg';
+      if (imageDataUrl) {
+        const match = imageDataUrl.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/);
+        if (!match) {
+          return NextResponse.json(
+            { error: 'Format gambar resi tidak valid' },
+            { status: 400 }
+          );
+        }
+        imageMime = match[1];
+        imageBuffer = Buffer.from(match[2], 'base64');
+      }
+
+      if (!gw.enabled && process.env.VERCEL) {
+        const cloudMeta = await getCloudWaMeta();
+        if (!cloudMeta) {
+          return NextResponse.json(
+            { error: 'Cache login WhatsApp belum ada di cloud. Scan QR dari lokal dulu.' },
+            { status: 400 }
+          );
+        }
+
+        const results = await sendInvoicesViaCloudAuth([
+          {
+            orderId: `refund-${Date.now()}`,
+            customerName,
+            phone: phoneNorm,
+            text,
+            imageBuffer,
+            imageMime,
+          },
+        ]);
+        const item = results[0];
+        if (!item?.ok) {
+          return NextResponse.json(
+            { error: item?.error || 'Gagal mengirim pesan WhatsApp' },
+            { status: 400 }
+          );
+        }
+        return NextResponse.json({ success: true, phone: phoneNorm, result: item });
+      }
+
+      if (!gw.enabled && getWaState().status !== 'open') {
+        return NextResponse.json(
+          { error: 'WhatsApp belum terhubung. Scan QR terlebih dahulu.' },
+          { status: 400 }
+        );
+      }
+
+      if (gw.enabled) {
+        await callGateway(gw, '/send', {
+          method: 'POST',
+          body: JSON.stringify({
+            phone: phoneNorm,
+            text,
+            ...(imageBuffer
+              ? { imageBase64: imageBuffer.toString('base64'), imageMime }
+              : {}),
+          }),
+        });
+      } else {
+        await sendWhatsAppText(phoneNorm, text, imageBuffer, imageMime);
+      }
+
+      return NextResponse.json({ success: true, phone: phoneNorm });
     }
 
     if (action === 'send_invoices') {

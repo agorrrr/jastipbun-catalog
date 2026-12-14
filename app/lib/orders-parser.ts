@@ -299,3 +299,18 @@ export function formatWaInvoiceMessage(
 
   return lines.join('\n');
 }
+
+export function formatRefundMessage(customerName: string, amount = 0): string {
+  const name = customerName.trim() || 'Kak';
+  const lines = [
+    `Halo Kak *${name}*,`,
+    `Dana refund jastip *Jastipbun* (@jastipbunn_) sudah kami transfer kembali ya.`,
+  ];
+  if (amount > 0) {
+    lines.push(`Nominal Refund : *${formatRupiah(amount)}*`);
+  }
+  lines.push('');
+  lines.push('Berikut terlampir capture bukti transfer / resi refund-nya.');
+  lines.push('Terima kasih ya Kak.');
+  return lines.join('\n');
+}

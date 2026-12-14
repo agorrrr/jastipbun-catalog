@@ -3,6 +3,8 @@
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import OrdersManager from './OrdersManager';
+import RefundSender from './RefundSender';
+import { compressImageFile } from '../lib/image-client';
 import { CatalogPageItem, EventMeta } from '../lib/types';
 import {
   getAllPages,
@@ -22,7 +24,7 @@ export default function AdminPage() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [authError, setAuthError] = useState('');
-  const [activeTab, setActiveTab] = useState<'catalog' | 'orders'>('catalog');
+  const [activeTab, setActiveTab] = useState<'catalog' | 'orders' | 'refund'>('catalog');
 
   // Data state
   const [pages, setPages] = useState<CatalogPageItem[]>([]);
@@ -120,40 +122,6 @@ export default function AdminPage() {
 
   const currentBrand =
     brandMode === 'existing' ? selectedExistingBrand.trim() : newBrandName.trim();
-
-  function compressImageFile(file: File): Promise<string> {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const img = new Image();
-        img.onload = () => {
-          const canvas = document.createElement('canvas');
-          const maxDim = 1600;
-          let width = img.width;
-          let height = img.height;
-          if (width > maxDim || height > maxDim) {
-            if (width > height) {
-              height = Math.round((height * maxDim) / width);
-              width = maxDim;
-            } else {
-              width = Math.round((width * maxDim) / height);
-              height = maxDim;
-            }
-          }
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext('2d');
-          if (!ctx) return resolve(event.target?.result as string);
-          ctx.drawImage(img, 0, 0, width, height);
-          resolve(canvas.toDataURL('image/jpeg', 0.82));
-        };
-        img.onerror = reject;
-        img.src = event.target?.result as string;
-      };
-      reader.onerror = reject;
-      reader.readAsDataURL(file);
-    });
-  }
 
   async function handleFilesUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const files = e.target.files;
@@ -383,7 +351,9 @@ export default function AdminPage() {
             <p className="text-xs text-espresso-700/70">
               {activeTab === 'catalog'
                 ? 'Penyimpanan Cloud Vercel Blob (Semua data tersinkronisasi otomatis ke seluruh HP dan pembeli).'
-                : 'Scan Spreadsheet tiap 1 menit ke Cloud Database, Print Nota & Tagihan WhatsApp.'}
+                : activeTab === 'orders'
+                ? 'Scan Spreadsheet tiap 1 menit ke Cloud Database, Print Nota & Tagihan WhatsApp.'
+                : 'Kirim bukti refund transfer & capture resi ke WhatsApp customer.'}
             </p>
           </div>
         </div>
@@ -404,7 +374,7 @@ export default function AdminPage() {
       </div>
 
       {/* Menu Switcher */}
-      <div className="flex items-center gap-2 border-b border-cream-200 pb-3 print:hidden">
+      <div className="flex flex-wrap items-center gap-2 border-b border-cream-200 pb-3 print:hidden">
         <button
           onClick={() => setActiveTab('catalog')}
           className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition ${
@@ -425,10 +395,22 @@ export default function AdminPage() {
         >
           Orderan, Print & WA Tagihan
         </button>
+        <button
+          onClick={() => setActiveTab('refund')}
+          className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition ${
+            activeTab === 'refund'
+              ? 'bg-rosebrand-500 text-white shadow-xs'
+              : 'bg-white text-espresso-800 border border-cream-300 hover:bg-cream-100'
+          }`}
+        >
+          Kirim Bukti Refund
+        </button>
       </div>
 
       {activeTab === 'orders' ? (
         <OrdersManager />
+      ) : activeTab === 'refund' ? (
+        <RefundSender />
       ) : (
         <div className="space-y-8 print:hidden">
 

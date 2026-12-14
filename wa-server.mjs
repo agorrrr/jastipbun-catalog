@@ -344,7 +344,7 @@ const server = http.createServer(async (req, res) => {
       const msgContent = body.imageBase64
         ? {
             image: Buffer.from(String(body.imageBase64), 'base64'),
-            mimetype: 'image/png',
+            mimetype: String(body.imageMime || 'image/png'),
             caption: text,
           }
         : { text };

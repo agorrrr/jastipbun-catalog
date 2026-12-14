@@ -144,4 +144,12 @@ assert.ok(waMsg.includes('KOSONG / HABIS'));
 assert.ok(waMsg.includes('Rp 165.000'));
 assert.ok(waMsg.includes('SISA BAYAR (Diluar Ongkir) : Rp 285.000'));
 
+const refMsgSimple = parser.formatRefundMessage('Ezakasep', 0);
+assert.ok(refMsgSimple.includes('Halo Kak *Ezakasep*'));
+assert.ok(refMsgSimple.includes('sudah kami transfer kembali'));
+assert.ok(!refMsgSimple.includes('Nominal Refund'));
+
+const refMsgAmt = parser.formatRefundMessage('Ezakasep', 15000);
+assert.ok(refMsgAmt.includes('Nominal Refund : *Rp 15.000*'));
+
 console.log('ALL ORDERS PARSER & CALCULATION CHECKS PASSED');

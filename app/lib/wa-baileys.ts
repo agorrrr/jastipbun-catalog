@@ -268,7 +268,8 @@ async function resolveAndSendMessage(
   sock: WASocket,
   phoneNormalized: string,
   text: string,
-  imageBuffer?: Buffer
+  imageBuffer?: Buffer,
+  imageMime = 'image/png'
 ): Promise<{ jid: string; messageId?: string }> {
   const digits = phoneNormalized.replace(/\D/g, '');
   if (!digits || digits.length < 9) {
@@ -292,7 +293,7 @@ async function resolveAndSendMessage(
   }
 
   const content = imageBuffer
-    ? { image: imageBuffer, mimetype: 'image/png', caption: text }
+    ? { image: imageBuffer, mimetype: imageMime, caption: text }
     : { text };
   const sent = await sock.sendMessage(targetJid, content);
   return {
@@ -304,12 +305,13 @@ async function resolveAndSendMessage(
 export async function sendWhatsAppText(
   phoneNormalized: string,
   text: string,
-  imageBuffer?: Buffer
+  imageBuffer?: Buffer,
+  imageMime = 'image/png'
 ): Promise<{ jid: string; messageId?: string }> {
   if (!wa.sock || wa.status !== 'open') {
     throw new Error('WhatsApp belum terhubung. Scan QR terlebih dahulu.');
   }
-  return resolveAndSendMessage(wa.sock, phoneNormalized, text, imageBuffer);
+  return resolveAndSendMessage(wa.sock, phoneNormalized, text, imageBuffer, imageMime);
 }
 
 export async function sendInvoicesViaCloudAuth(
@@ -319,6 +321,7 @@ export async function sendInvoicesViaCloudAuth(
     phone: string;
     text: string;
     imageBuffer?: Buffer;
+    imageMime?: string;
   }>
 ): Promise<
   Array<{
@@ -417,7 +420,13 @@ export async function sendInvoicesViaCloudAuth(
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
       try {
-        await resolveAndSendMessage(sock, item.phone, item.text, item.imageBuffer);
+        await resolveAndSendMessage(
+          sock,
+          item.phone,
+          item.text,
+          item.imageBuffer,
+          item.imageMime || 'image/png'
+        );
         results.push({
           orderId: item.orderId,
           customerName: item.customerName,
