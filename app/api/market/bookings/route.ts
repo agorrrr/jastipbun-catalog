@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { NextResponse } from 'next/server';
+import { CHECKOUT_ENABLED } from '../../../lib/market-types';
 import {
   createSupabaseAdminClient,
   createSupabaseServerClient,
@@ -75,6 +76,12 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  if (!CHECKOUT_ENABLED) {
+    return NextResponse.json(
+      { error: 'Fitur checkout/booking sedang dinonaktifkan sementara (mode katalog).' },
+      { status: 403 }
+    );
+  }
   try {
     const supabase = createSupabaseServerClient();
     const { data: authData, error: authErr } = await supabase.auth.getUser();

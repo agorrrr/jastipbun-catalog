@@ -175,6 +175,28 @@ assert.strictEqual(market.discountPercent(200000, 50000), 75);
 assert.strictEqual(market.discountPercent(50000, 50000), 0);
 assert.strictEqual(market.discountPercent(0, 50000), 0);
 assert.strictEqual(market.slugifyText('  Avril Heels (Cream/Black)! '), 'avril-heels-cream-black');
+assert.strictEqual(market.CHECKOUT_ENABLED, false);
+
+const cartListText = market.buildCartListText(
+  [
+    {
+      id: 1,
+      customer_id: 'c1',
+      product_id: 1,
+      variant: 'Cream',
+      size: '36',
+      note: 'Cadangan Hitam',
+      qty: 2,
+      product: { name: 'Adiva Sandal', sale_price: 52000 },
+    },
+  ],
+  15000,
+  'Sari'
+);
+assert.ok(cartListText.includes('List Keranjang Jastipbun'));
+assert.ok(cartListText.includes('Adiva Sandal (Cream / Size 36) 2x'));
+assert.ok(cartListText.includes('Rp 134.000'));
+assert.ok(cartListText.includes('Cadangan Hitam'));
 
 // 7b. Excel color->size stock map parser & booking WA message formatter
 const stockMap = market.parseStockReadyMap(

@@ -7,6 +7,7 @@ import { compressImageFile } from '../lib/image-client';
 import { formatRupiah } from '../lib/orders-parser';
 import {
   BOOKING_STATUS_META,
+  CHECKOUT_ENABLED,
   type Booking,
   type BookingStatus,
   type CustomerProfile,
@@ -206,10 +207,16 @@ export default function CustomerAccountPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           <Link
+            href="/keranjang"
+            className="px-4 py-2 bg-cream-100 hover:bg-cream-200 text-espresso-900 text-xs font-bold rounded-xl border border-cream-300 transition"
+          >
+            List Keranjang
+          </Link>
+          <Link
             href="/"
             className="px-4 py-2 bg-rosebrand-500 hover:bg-rosebrand-600 text-white text-xs font-bold rounded-xl transition"
           >
-            + Belanja Lagi
+            + Lihat Katalog
           </Link>
           <button
             onClick={handleLogout}
@@ -219,6 +226,16 @@ export default function CustomerAccountPage() {
           </button>
         </div>
       </div>
+
+      {!CHECKOUT_ENABLED && (
+        <div className="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3.5 text-xs leading-relaxed">
+          Fitur checkout &amp; pembayaran sedang dinonaktifkan sementara (mode katalog). Barang yang kamu simpan tetap bisa dilihat di halaman{' '}
+          <Link href="/keranjang" className="font-bold underline">
+            List Keranjang
+          </Link>{' '}
+          beserta estimasi harganya.
+        </div>
+      )}
 
       {/* Filter Tabs */}
       <div className="flex flex-wrap gap-1.5">
@@ -437,7 +454,7 @@ export default function CustomerAccountPage() {
                     </button>
                   )}
 
-                  {booking.status === 'approved_unpaid' && (
+                  {CHECKOUT_ENABLED && booking.status === 'approved_unpaid' && (
                     <button
                       onClick={() => openPayModal(booking)}
                       className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold rounded-xl shadow-xs transition"
@@ -446,7 +463,7 @@ export default function CustomerAccountPage() {
                     </button>
                   )}
 
-                  {booking.status === 'payment_submitted' && (
+                  {CHECKOUT_ENABLED && booking.status === 'payment_submitted' && (
                     <button
                       onClick={() => openPayModal(booking)}
                       className="px-4 py-2 bg-cream-200 hover:bg-cream-300 text-espresso-900 text-xs font-bold rounded-xl transition"

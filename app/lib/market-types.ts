@@ -1,3 +1,6 @@
+export const CHECKOUT_ENABLED =
+  process.env.NEXT_PUBLIC_CHECKOUT_ENABLED === 'true';
+
 export type BookingStatus =
   | 'pending_confirmation'
   | 'approved_unpaid'
@@ -167,6 +170,46 @@ export function calcCartSummary(items: CartItem[], flatFee: number) {
     totalFee,
     estimatedTotal: subtotalGoods + totalFee,
   };
+}
+
+export function buildCartListText(
+  items: CartItem[],
+  flatFee: number,
+  customerName?: string
+): string {
+  const summary = calcCartSummary(items, flatFee);
+  const lines: string[] = [
+    `*List Keranjang Jastipbun*${customerName ? ` — ${customerName}` : ''}`,
+    '',
+  ];
+
+  items.forEach((item, idx) => {
+    const prod = item.product;
+    const qty = Math.max(1, Number(item.qty) || 1);
+    const price = Math.max(0, Number(prod?.sale_price) || 0);
+    const spec = [item.variant, item.size ? `Size ${item.size}` : '']
+      .filter(Boolean)
+      .join(' / ');
+    const rowSub = (price + flatFee) * qty;
+    lines.push(
+      `${idx + 1}. ${prod?.name || 'Produk'}${spec ? ` (${spec})` : ''} ${qty}x — Harga ${formatRpLocal(
+        price * qty
+      )} + Fee ${formatRpLocal(flatFee * qty)} = *${formatRpLocal(rowSub)}*`
+    );
+    if (item.note) {
+      lines.push(`   Catatan: ${item.note}`);
+    }
+  });
+
+  lines.push('');
+  lines.push(`Subtotal Barang (${summary.totalQty} pcs): ${formatRpLocal(summary.subtotalGoods)}`);
+  lines.push(
+    `Total Fee Jastip (${summary.totalQty} x ${formatRpLocal(flatFee)}): ${formatRpLocal(
+      summary.totalFee
+    )}`
+  );
+  lines.push(`*Estimasi Total (Diluar Ongkir): ${formatRpLocal(summary.estimatedTotal)}*`);
+  return lines.join('\n');
 }
 
 export function discountPercent(originalPrice: number, salePrice: number): number {

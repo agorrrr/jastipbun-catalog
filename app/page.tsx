@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import AuthModal from './components/AuthModal';
 import { formatRupiah } from './lib/orders-parser';
 import {
+  CHECKOUT_ENABLED,
   calcCartSummary,
   discountPercent,
   parseStockReadyMap,
@@ -284,12 +285,9 @@ export default function MarketplacePage() {
       {toastMsg && (
         <div className="fixed bottom-5 right-5 z-50 bg-espresso-900 text-white px-4 py-3 rounded-xl shadow-lg text-xs font-bold flex items-center gap-3">
           <span>{toastMsg}</span>
-          <button
-            onClick={() => setCartOpen(true)}
-            className="text-rosebrand-200 underline"
-          >
-            Buka Keranjang →
-          </button>
+          <Link href="/keranjang" className="text-rosebrand-200 underline">
+            List Keranjang →
+          </Link>
         </div>
       )}
 
@@ -317,12 +315,21 @@ export default function MarketplacePage() {
         <div className="flex flex-wrap items-center gap-2">
           {customer ? (
             <>
-              <Link
-                href="/akun"
-                className="px-3.5 py-2 rounded-xl bg-cream-100 hover:bg-cream-200 text-espresso-900 text-xs font-bold border border-cream-300 transition"
-              >
-                Pesanan Saya
-              </Link>
+              {CHECKOUT_ENABLED ? (
+                <Link
+                  href="/akun"
+                  className="px-3.5 py-2 rounded-xl bg-cream-100 hover:bg-cream-200 text-espresso-900 text-xs font-bold border border-cream-300 transition"
+                >
+                  Pesanan Saya
+                </Link>
+              ) : (
+                <Link
+                  href="/keranjang"
+                  className="px-3.5 py-2 rounded-xl bg-cream-100 hover:bg-cream-200 text-espresso-900 text-xs font-bold border border-cream-300 transition"
+                >
+                  List Keranjang
+                </Link>
+              )}
               <button
                 onClick={() => setCartOpen(true)}
                 className="px-4 py-2 rounded-xl bg-rosebrand-500 hover:bg-rosebrand-600 text-white text-xs font-bold shadow-xs transition flex items-center gap-1.5"
@@ -372,28 +379,56 @@ export default function MarketplacePage() {
               Jastipbun Marketplace • @jastipbunn_
             </span>
             <h1 className="text-xl sm:text-3xl font-black tracking-tight text-white">
-              Belanja Event &amp; End Year Sale
+              {CHECKOUT_ENABLED
+                ? 'Belanja Event & End Year Sale'
+                : 'Katalog Event & End Year Sale'}
             </h1>
             <p className="text-white/90 text-xs sm:text-sm leading-relaxed">
-              Pilih produk, varian &amp; ukuran langsung masuk keranjang. Semua item dikenakan fee jastip flat{' '}
-              <strong>{formatRupiah(flatFee)} / item</strong> (otomatis terhitung di keranjang &amp; checkout).
+              {CHECKOUT_ENABLED ? (
+                <>
+                  Pilih produk, varian &amp; ukuran langsung masuk keranjang. Semua item dikenakan fee jastip flat{' '}
+                  <strong>{formatRupiah(flatFee)} / item</strong> (otomatis terhitung di keranjang &amp; checkout).
+                </>
+              ) : (
+                <>
+                  Pilih produk, varian &amp; ukuran lalu simpan ke keranjang untuk melihat estimasi harga. Fee jastip flat{' '}
+                  <strong>{formatRupiah(flatFee)} / item</strong> otomatis terhitung di <strong>List Keranjang</strong>.
+                </>
+              )}
             </p>
           </div>
 
-          <div className="grid grid-cols-3 gap-2 text-[10px] sm:text-[11px] bg-white/15 backdrop-blur-xs rounded-xl p-3 border border-white/20 shrink-0">
-            <div className="space-y-0.5">
-              <span className="font-black block">1. Booking</span>
-              <span className="text-white/85">Pilih varian &amp; ajukan</span>
+          {CHECKOUT_ENABLED ? (
+            <div className="grid grid-cols-3 gap-2 text-[10px] sm:text-[11px] bg-white/15 backdrop-blur-xs rounded-xl p-3 border border-white/20 shrink-0">
+              <div className="space-y-0.5">
+                <span className="font-black block">1. Booking</span>
+                <span className="text-white/85">Pilih varian &amp; ajukan</span>
+              </div>
+              <div className="space-y-0.5 border-l border-white/25 pl-2">
+                <span className="font-black block">2. Cek Stok</span>
+                <span className="text-white/85">Admin konfirmasi ready</span>
+              </div>
+              <div className="space-y-0.5 border-l border-white/25 pl-2">
+                <span className="font-black block">3. Checkout</span>
+                <span className="text-white/85">Bayar QRIS / Transfer</span>
+              </div>
             </div>
-            <div className="space-y-0.5 border-l border-white/25 pl-2">
-              <span className="font-black block">2. Cek Stok</span>
-              <span className="text-white/85">Admin konfirmasi ready</span>
+          ) : (
+            <div className="grid grid-cols-3 gap-2 text-[10px] sm:text-[11px] bg-white/15 backdrop-blur-xs rounded-xl p-3 border border-white/20 shrink-0">
+              <div className="space-y-0.5">
+                <span className="font-black block">1. Katalog</span>
+                <span className="text-white/85">Pilih warna &amp; ukuran</span>
+              </div>
+              <div className="space-y-0.5 border-l border-white/25 pl-2">
+                <span className="font-black block">2. Keranjang</span>
+                <span className="text-white/85">Simpan item pilihan</span>
+              </div>
+              <div className="space-y-0.5 border-l border-white/25 pl-2">
+                <span className="font-black block">3. Estimasi</span>
+                <span className="text-white/85">Lihat total + fee</span>
+              </div>
             </div>
-            <div className="space-y-0.5 border-l border-white/25 pl-2">
-              <span className="font-black block">3. Checkout</span>
-              <span className="text-white/85">Bayar QRIS / Transfer</span>
-            </div>
-          </div>
+          )}
         </div>
       </div>
 
@@ -836,7 +871,7 @@ export default function MarketplacePage() {
             <div className="p-4 border-b border-cream-200 flex items-center justify-between">
               <div>
                 <h2 className="font-extrabold text-base text-espresso-900">
-                  Keranjang Booking ({cartSummary.totalQty} item)
+                  {CHECKOUT_ENABLED ? 'Keranjang Booking' : 'Keranjang Belanja'} ({cartSummary.totalQty} item)
                 </h2>
                 <p className="text-[11px] text-espresso-700/70">
                   Fee jastip {formatRupiah(flatFee)} / item otomatis ditambahkan
@@ -932,13 +967,15 @@ export default function MarketplacePage() {
 
             {cart.length > 0 && (
               <div className="p-4 border-t border-cream-200 bg-cream-50 space-y-3">
-                <input
-                  type="text"
-                  value={bookingNote}
-                  onChange={(e) => setBookingNote(e.target.value)}
-                  placeholder="Catatan tambahan untuk semua pesanan (opsional)..."
-                  className="w-full text-xs border border-cream-300 rounded-lg px-3 py-2 bg-white"
-                />
+                {CHECKOUT_ENABLED && (
+                  <input
+                    type="text"
+                    value={bookingNote}
+                    onChange={(e) => setBookingNote(e.target.value)}
+                    placeholder="Catatan tambahan untuk semua pesanan (opsional)..."
+                    className="w-full text-xs border border-cream-300 rounded-lg px-3 py-2 bg-white"
+                  />
+                )}
 
                 <div className="space-y-1 text-xs">
                   <div className="flex justify-between text-espresso-700">
@@ -952,26 +989,44 @@ export default function MarketplacePage() {
                     <span>{formatRupiah(cartSummary.totalFee)}</span>
                   </div>
                   <div className="flex justify-between text-sm font-black text-espresso-900 pt-1.5 border-t border-cream-200">
-                    <span>Estimasi Bayar (Diluar Ongkir)</span>
+                    <span>Estimasi Harga (Diluar Ongkir)</span>
                     <span className="text-rosebrand-600">
                       {formatRupiah(cartSummary.estimatedTotal)}
                     </span>
                   </div>
                 </div>
 
-                <p className="text-[11px] bg-amber-50 border border-amber-200 text-amber-900 rounded-lg p-2.5 leading-snug">
-                  Checkout baru bisa dibayar (QRIS / Transfer) setelah admin konfirmasi barang tersedia.
-                </p>
+                {CHECKOUT_ENABLED ? (
+                  <>
+                    <p className="text-[11px] bg-amber-50 border border-amber-200 text-amber-900 rounded-lg p-2.5 leading-snug">
+                      Checkout baru bisa dibayar (QRIS / Transfer) setelah admin konfirmasi barang tersedia.
+                    </p>
 
-                <button
-                  disabled={submittingBooking}
-                  onClick={handleSubmitBooking}
-                  className="w-full py-3 rounded-xl bg-rosebrand-500 hover:bg-rosebrand-600 disabled:opacity-50 text-white text-xs sm:text-sm font-bold shadow-xs transition"
-                >
-                  {submittingBooking
-                    ? 'Mengajukan Booking...'
-                    : `Ajukan Booking (${cartSummary.totalQty} Item)`}
-                </button>
+                    <button
+                      disabled={submittingBooking}
+                      onClick={handleSubmitBooking}
+                      className="w-full py-3 rounded-xl bg-rosebrand-500 hover:bg-rosebrand-600 disabled:opacity-50 text-white text-xs sm:text-sm font-bold shadow-xs transition"
+                    >
+                      {submittingBooking
+                        ? 'Mengajukan Booking...'
+                        : `Ajukan Booking (${cartSummary.totalQty} Item)`}
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-[11px] bg-cream-100 border border-cream-300 text-espresso-800 rounded-lg p-2.5 leading-snug">
+                      Fitur checkout sedang dinonaktifkan sementara (mode katalog). Klik tombol di bawah untuk melihat halaman <strong>List Keranjang</strong> &amp; estimasi harga lengkap.
+                    </p>
+
+                    <Link
+                      href="/keranjang"
+                      onClick={() => setCartOpen(false)}
+                      className="block text-center w-full py-3 rounded-xl bg-rosebrand-500 hover:bg-rosebrand-600 text-white text-xs sm:text-sm font-bold shadow-xs transition"
+                    >
+                      List Keranjang ({cartSummary.totalQty} Item)
+                    </Link>
+                  </>
+                )}
               </div>
             )}
           </div>

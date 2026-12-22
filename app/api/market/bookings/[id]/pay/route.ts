@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { CHECKOUT_ENABLED } from '../../../../../lib/market-types';
 import {
   createSupabaseAdminClient,
   createSupabaseServerClient,
@@ -56,6 +57,13 @@ export async function POST(
         .single();
       if (updErr) throw updErr;
       return NextResponse.json({ booking: updated });
+    }
+
+    if (!CHECKOUT_ENABLED) {
+      return NextResponse.json(
+        { error: 'Fitur checkout/pembayaran sedang dinonaktifkan sementara (mode katalog).' },
+        { status: 403 }
+      );
     }
 
     if (!['approved_unpaid', 'payment_submitted'].includes(booking.status)) {

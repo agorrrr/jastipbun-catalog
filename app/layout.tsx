@@ -1,6 +1,7 @@
 import './globals.css';
 import type { Metadata, Viewport } from 'next';
 import Link from 'next/link';
+import { CHECKOUT_ENABLED } from './lib/market-types';
 
 export const metadata: Metadata = {
   title: 'Jastipbun - Katalog Jastip',
@@ -50,11 +51,19 @@ export default function RootLayout({
                 Belanja
               </Link>
               <Link
-                href="/akun"
+                href="/keranjang"
                 className="px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full text-xs font-semibold hover:bg-cream-200 transition text-espresso-800"
               >
-                Pesanan Saya
+                List Keranjang
               </Link>
+              {CHECKOUT_ENABLED && (
+                <Link
+                  href="/akun"
+                  className="px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full text-xs font-semibold hover:bg-cream-200 transition text-espresso-800"
+                >
+                  Pesanan Saya
+                </Link>
+              )}
               <Link
                 href="/admin"
                 className="px-3 sm:px-3.5 py-1 sm:py-1.5 rounded-full text-xs font-semibold bg-cream-200 text-espresso-800 hover:bg-cream-300 transition border border-cream-300"
