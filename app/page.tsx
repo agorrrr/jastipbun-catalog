@@ -2,425 +2,945 @@
 
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import Link from 'next/link';
-import { CatalogPageItem, EventMeta } from './lib/types';
-import { getAllPages, getEvents } from './lib/storage';
+import { useRouter } from 'next/navigation';
+import AuthModal from './components/AuthModal';
+import { formatRupiah } from './lib/orders-parser';
+import {
+  calcCartSummary,
+  discountPercent,
+  type CartItem,
+  type CustomerProfile,
+  type MarketEvent,
+  type MarketProduct,
+  type StoreSettings,
+} from './lib/market-types';
 
-export default function CatalogPage() {
-  const [pages, setPages] = useState<CatalogPageItem[]>([]);
-  const [events, setEvents] = useState<EventMeta[]>([]);
-  const [loading, setLoading] = useState(true);
+export default function MarketplacePage() {
+  const router = useRouter();
 
-  // Filters
-  const [selectedEvent, setSelectedEvent] = useState<string>('all');
-  const [selectedBrand, setSelectedBrand] = useState<string>('all');
-  const [searchQuery, setSearchQuery] = useState<string>('');
+  // Catalog data
+  const [events, setEvents] = useState<MarketEvent[]>([]);
+  const [products, setProducts] = useState<MarketProduct[]>([]);
+  const [settings, setSettings] = useState<StoreSettings>({
+    id: 1,
+    fee_per_item: 15000,
+    qris_image_url: '',
+    bank_accounts: [],
+    payment_instructions: '',
+  });
+  const [loadingCatalog, setLoadingCatalog] = useState(true);
 
-  // Lightbox State
-  const [lightboxGroup, setLightboxGroup] = useState<CatalogPageItem[] | null>(null);
-  const [lightboxIndex, setLightboxIndex] = useState<number>(0);
-  const [touchStartX, setTouchStartX] = useState<number | null>(null);
+  // Filters & search
+  const [selectedEventId, setSelectedEventId] = useState<number | 'all'>('all');
+  const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortBy, setSortBy] = useState<'order' | 'price_asc' | 'price_desc'>('order');
 
-  useEffect(() => {
-    loadData();
+  // Auth & cart
+  const [customer, setCustomer] = useState<CustomerProfile | null>(null);
+  const [cart, setCart] = useState<CartItem[]>([]);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authInitialMode, setAuthInitialMode] = useState<'login' | 'register'>('login');
+  const [cartOpen, setCartOpen] = useState(false);
+  const [bookingNote, setBookingNote] = useState('');
+  const [submittingBooking, setSubmittingBooking] = useState(false);
+  const [toastMsg, setToastMsg] = useState('');
+
+  // Product detail modal
+  const [activeProduct, setActiveProduct] = useState<MarketProduct | null>(null);
+  const [pickedVariant, setPickedVariant] = useState('');
+  const [pickedSize, setPickedSize] = useState('');
+  const [itemNote, setItemNote] = useState('');
+  const [pickedQty, setPickedQty] = useState(1);
+  const [addingToCart, setAddingToCart] = useState(false);
+
+  const flatFee = Number(settings.fee_per_item ?? 15000);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMsg(msg);
+    setTimeout(() => {
+      setToastMsg((cur) => (cur === msg ? '' : cur));
+    }, 3200);
   }, []);
 
-  async function loadData() {
-    setLoading(true);
-    const [allPages, evList] = await Promise.all([getAllPages(), getEvents()]);
-    setPages(allPages);
-    setEvents(evList);
-    setLoading(false);
+  const loadCatalog = useCallback(async () => {
+    setLoadingCatalog(true);
+    try {
+      const res = await fetch('/api/market/catalog', { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        setEvents(data.events || []);
+        setProducts(data.products || []);
+        if (data.settings) setSettings(data.settings);
+      }
+    } finally {
+      setLoadingCatalog(false);
+    }
+  }, []);
+
+  const loadCart = useCallback(async () => {
+    try {
+      const res = await fetch('/api/market/cart', { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        setCart(data.items || []);
+      }
+    } catch {
+      // ignore if guest
+    }
+  }, []);
+
+  const loadMe = useCallback(async () => {
+    try {
+      const res = await fetch('/api/market/auth/me', { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        setCustomer(data.user || null);
+        if (data.user) {
+          void loadCart();
+        } else {
+          setCart([]);
+        }
+      }
+    } catch {
+      setCustomer(null);
+    }
+  }, [loadCart]);
+
+  useEffect(() => {
+    void loadCatalog();
+    void loadMe();
+  }, [loadCatalog, loadMe]);
+
+  const categories = useMemo(() => {
+    const base =
+      selectedEventId === 'all'
+        ? products
+        : products.filter((p) => p.event_id === selectedEventId);
+    const set = new Set(base.map((p) => p.category).filter(Boolean));
+    return ['all', ...Array.from(set)];
+  }, [products, selectedEventId]);
+
+  const filteredProducts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const list = products.filter((p) => {
+      if (selectedEventId !== 'all' && p.event_id !== selectedEventId) return false;
+      if (selectedCategory !== 'all' && p.category !== selectedCategory) return false;
+      if (!q) return true;
+      return (
+        p.name.toLowerCase().includes(q) ||
+        p.category.toLowerCase().includes(q) ||
+        p.description.toLowerCase().includes(q)
+      );
+    });
+
+    if (sortBy === 'price_asc') {
+      return [...list].sort((a, b) => a.sale_price - b.sale_price);
+    }
+    if (sortBy === 'price_desc') {
+      return [...list].sort((a, b) => b.sale_price - a.sale_price);
+    }
+    return list;
+  }, [products, selectedEventId, selectedCategory, searchQuery, sortBy]);
+
+  const cartSummary = useMemo(
+    () => calcCartSummary(cart, flatFee),
+    [cart, flatFee]
+  );
+
+  function openProductModal(product: MarketProduct) {
+    setActiveProduct(product);
+    const vList = Array.isArray(product.variants) ? product.variants : [];
+    const sList = Array.isArray(product.sizes) ? product.sizes : [];
+    setPickedVariant(vList[0] || '');
+    setPickedSize(sList[0] || '');
+    setItemNote('');
+    setPickedQty(1);
   }
 
-  // Active Events Only
-  const activeEventNames = useMemo(() => {
-    return new Set(events.filter((e) => e.active).map((e) => e.name));
+  async function handleAddToCart() {
+    if (!activeProduct) return;
+
+    if (!customer) {
+      setAuthInitialMode('login');
+      setAuthModalOpen(true);
+      return;
+    }
+
+    if (!activeProduct.is_available) {
+      alert('Produk ini sedang ditandai habis.');
+      return;
+    }
+
+    setAddingToCart(true);
+    try {
+      const res = await fetch('/api/market/cart', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          productId: activeProduct.id,
+          variant: pickedVariant,
+          size: pickedSize,
+          note: itemNote,
+          qty: pickedQty,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        if (res.status === 401) {
+          setCustomer(null);
+          setAuthModalOpen(true);
+          return;
+        }
+        alert(data.error || 'Gagal menambahkan ke keranjang.');
+        return;
+      }
+      setCart(data.items || []);
+      setActiveProduct(null);
+      showToast(`"${activeProduct.name}" masuk keranjang!`);
+    } finally {
+      setAddingToCart(false);
+    }
+  }
+
+  async function handleUpdateCartQty(id: number, qty: number) {
+    const res = await fetch('/api/market/cart', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, qty }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setCart(data.items || []);
+    }
+  }
+
+  async function handleRemoveCartItem(id: number) {
+    const res = await fetch(`/api/market/cart?id=${id}`, { method: 'DELETE' });
+    if (res.ok) {
+      const data = await res.json();
+      setCart(data.items || []);
+    }
+  }
+
+  async function handleSubmitBooking() {
+    if (!customer) {
+      setAuthModalOpen(true);
+      return;
+    }
+    if (cart.length === 0) return;
+
+    setSubmittingBooking(true);
+    try {
+      const res = await fetch('/api/market/bookings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ customerNote: bookingNote }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.error || 'Gagal mengajukan booking.');
+        return;
+      }
+      setCart([]);
+      setBookingNote('');
+      setCartOpen(false);
+      alert(
+        `Booking ${data.booking.booking_code} berhasil diajukan! Admin akan cek stok dulu; pembayaran QRIS/Transfer otomatis terbuka setelah disetujui admin.`
+      );
+      router.push('/akun');
+    } finally {
+      setSubmittingBooking(false);
+    }
+  }
+
+  async function handleLogout() {
+    await fetch('/api/market/auth/logout', { method: 'POST' });
+    setCustomer(null);
+    setCart([]);
+    setCartOpen(false);
+  }
+
+  const eventMap = useMemo(() => {
+    const m = new Map<number, MarketEvent>();
+    events.forEach((e) => m.set(e.id, e));
+    return m;
   }, [events]);
 
-  const availablePages = useMemo(() => {
-    return pages.filter((p) => activeEventNames.has(p.event));
-  }, [pages, activeEventNames]);
-
-  // Unique Events and Brands for Filter Tabs
-  const activeEventList = useMemo(() => {
-    const set = new Set(availablePages.map((p) => p.event).filter(Boolean));
-    return ['all', ...Array.from(set)];
-  }, [availablePages]);
-
-  const activeBrandList = useMemo(() => {
-    const filtered = selectedEvent === 'all'
-      ? availablePages
-      : availablePages.filter((p) => p.event === selectedEvent);
-    const set = new Set(filtered.map((p) => p.brand).filter(Boolean));
-    return ['all', ...Array.from(set)];
-  }, [availablePages, selectedEvent]);
-
-  // Filtered pages
-  const filteredPages = useMemo(() => {
-    return availablePages.filter((p) => {
-      const matchEvent = selectedEvent === 'all' || p.event === selectedEvent;
-      const matchBrand = selectedBrand === 'all' || p.brand === selectedBrand;
-      const matchSearch =
-        !searchQuery.trim() ||
-        p.brand.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        p.event.toLowerCase().includes(searchQuery.toLowerCase());
-      return matchEvent && matchBrand && matchSearch;
-    });
-  }, [availablePages, selectedEvent, selectedBrand, searchQuery]);
-
-  // Group pages: Event -> Brand -> Pages[]
-  const groupedData = useMemo(() => {
-    const map = new Map<string, Map<string, CatalogPageItem[]>>();
-
-    filteredPages.forEach((p) => {
-      if (!map.has(p.event)) {
-        map.set(p.event, new Map<string, CatalogPageItem[]>());
-      }
-      const brandMap = map.get(p.event)!;
-      if (!brandMap.has(p.brand)) {
-        brandMap.set(p.brand, []);
-      }
-      brandMap.get(p.brand)!.push(p);
-    });
-
-    return map;
-  }, [filteredPages]);
-
-  // Lightbox navigation
-  const openLightbox = (groupList: CatalogPageItem[], index: number) => {
-    setLightboxGroup(groupList);
-    setLightboxIndex(index);
-  };
-
-  const closeLightbox = () => {
-    setLightboxGroup(null);
-  };
-
-  const showPrev = useCallback(() => {
-    if (!lightboxGroup) return;
-    setLightboxIndex((prev) => (prev > 0 ? prev - 1 : lightboxGroup.length - 1));
-  }, [lightboxGroup]);
-
-  const showNext = useCallback(() => {
-    if (!lightboxGroup) return;
-    setLightboxIndex((prev) => (prev < lightboxGroup.length - 1 ? prev + 1 : 0));
-  }, [lightboxGroup]);
-
-  // Keyboard navigation (Arrow keys + Esc)
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (!lightboxGroup) return;
-      if (e.key === 'ArrowLeft') showPrev();
-      if (e.key === 'ArrowRight') showNext();
-      if (e.key === 'Escape') closeLightbox();
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [lightboxGroup, showPrev, showNext]);
-
-  // Touch Swipe for mobile
-  const handleTouchStart = (e: React.TouchEvent) => {
-    setTouchStartX(e.touches[0].clientX);
-  };
-
-  const handleTouchEnd = (e: React.TouchEvent) => {
-    if (touchStartX === null) return;
-    const diff = touchStartX - e.changedTouches[0].clientX;
-    if (diff > 45) {
-      showNext(); // swipe left -> next
-    } else if (diff < -45) {
-      showPrev(); // swipe right -> prev
-    }
-    setTouchStartX(null);
-  };
-
-  const currentItem = lightboxGroup ? lightboxGroup[lightboxIndex] : null;
-
   return (
-    <div className="space-y-4 sm:space-y-6 pb-16 max-w-full overflow-x-hidden">
-      {/* Header Banner */}
-      <div className="bg-gradient-to-r from-rosebrand-500 to-[#9E5865] rounded-2xl p-4 sm:p-6 text-white shadow-xs relative overflow-hidden">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3.5 relative z-10">
-          <div className="max-w-xl space-y-1.5">
-            <div className="inline-flex items-center gap-1.5 bg-white/20 backdrop-blur-xs text-white text-[10px] sm:text-[11px] font-semibold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
-              Katalog Resmi
-            </div>
-            <h1 className="text-xl sm:text-3xl font-black tracking-tight leading-tight text-white">
-              Jastipbun
+    <div className="space-y-4 sm:space-y-6 pb-20">
+      {/* Toast Notification */}
+      {toastMsg && (
+        <div className="fixed bottom-5 right-5 z-50 bg-espresso-900 text-white px-4 py-3 rounded-xl shadow-lg text-xs font-bold flex items-center gap-3">
+          <span>{toastMsg}</span>
+          <button
+            onClick={() => setCartOpen(true)}
+            className="text-rosebrand-200 underline"
+          >
+            Buka Keranjang →
+          </button>
+        </div>
+      )}
+
+      {/* Top Customer Action Bar */}
+      <div className="bg-white rounded-2xl border border-cream-200 px-4 py-3 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 text-xs">
+          {customer ? (
+            <>
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" />
+              <div>
+                <span className="text-espresso-700/70">Hai, </span>
+                <strong className="text-espresso-900">{customer.full_name}</strong>
+                <span className="text-espresso-700/60 font-mono ml-1.5">
+                  ({customer.phone_normalized})
+                </span>
+              </div>
+            </>
+          ) : (
+            <span className="text-espresso-700/80">
+              Masuk atau daftar akun dengan No. WhatsApp aktif untuk memesan barang ke keranjang.
+            </span>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {customer ? (
+            <>
+              <Link
+                href="/akun"
+                className="px-3.5 py-2 rounded-xl bg-cream-100 hover:bg-cream-200 text-espresso-900 text-xs font-bold border border-cream-300 transition"
+              >
+                Pesanan Saya
+              </Link>
+              <button
+                onClick={() => setCartOpen(true)}
+                className="px-4 py-2 rounded-xl bg-rosebrand-500 hover:bg-rosebrand-600 text-white text-xs font-bold shadow-xs transition flex items-center gap-1.5"
+              >
+                <span>Keranjang</span>
+                <span className="bg-white text-rosebrand-700 px-1.5 py-0.5 rounded-full text-[10px] font-black">
+                  {cartSummary.totalQty}
+                </span>
+              </button>
+              <button
+                onClick={handleLogout}
+                className="px-3 py-2 rounded-xl text-xs font-semibold text-espresso-700 hover:bg-cream-100 transition"
+              >
+                Keluar
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                onClick={() => {
+                  setAuthInitialMode('login');
+                  setAuthModalOpen(true);
+                }}
+                className="px-4 py-2 rounded-xl bg-white hover:bg-cream-100 text-espresso-900 text-xs font-bold border border-cream-300 transition"
+              >
+                Masuk
+              </button>
+              <button
+                onClick={() => {
+                  setAuthInitialMode('register');
+                  setAuthModalOpen(true);
+                }}
+                className="px-4 py-2 rounded-xl bg-rosebrand-500 hover:bg-rosebrand-600 text-white text-xs font-bold shadow-xs transition"
+              >
+                Daftar Pelanggan
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Hero Banner */}
+      <div className="bg-gradient-to-r from-rosebrand-500 to-[#9E5865] rounded-2xl p-5 sm:p-6 text-white shadow-xs space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="space-y-1.5 max-w-xl">
+            <span className="inline-block bg-white/20 text-white text-[10px] sm:text-[11px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
+              Jastipbun Marketplace • @jastipbunn_
+            </span>
+            <h1 className="text-xl sm:text-3xl font-black tracking-tight text-white">
+              Belanja Event &amp; End Year Sale
             </h1>
-            <p className="text-white/85 text-xs sm:text-sm leading-relaxed">
-              Katalog belanja per event & brand. Klik halaman untuk buka dan geser foto.
+            <p className="text-white/90 text-xs sm:text-sm leading-relaxed">
+              Pilih produk, varian &amp; ukuran langsung masuk keranjang. Semua item dikenakan fee jastip flat{' '}
+              <strong>{formatRupiah(flatFee)} / item</strong> (otomatis terhitung di keranjang &amp; checkout).
             </p>
           </div>
 
-          <a
-            href="https://www.instagram.com/jastipbunn_/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center gap-2 bg-white/15 hover:bg-white/25 active:scale-95 backdrop-blur-xs px-3.5 py-2 rounded-xl text-xs font-semibold transition text-white border border-white/20 w-full sm:w-auto justify-center"
-          >
-            <img src="/logo.jpg" alt="IG" className="w-5 h-5 rounded-full border border-white/60" />
-            <span>@jastipbunn_ di Instagram →</span>
-          </a>
+          <div className="grid grid-cols-3 gap-2 text-[10px] sm:text-[11px] bg-white/15 backdrop-blur-xs rounded-xl p-3 border border-white/20 shrink-0">
+            <div className="space-y-0.5">
+              <span className="font-black block">1. Booking</span>
+              <span className="text-white/85">Pilih varian &amp; ajukan</span>
+            </div>
+            <div className="space-y-0.5 border-l border-white/25 pl-2">
+              <span className="font-black block">2. Cek Stok</span>
+              <span className="text-white/85">Admin konfirmasi ready</span>
+            </div>
+            <div className="space-y-0.5 border-l border-white/25 pl-2">
+              <span className="font-black block">3. Checkout</span>
+              <span className="text-white/85">Bayar QRIS / Transfer</span>
+            </div>
+          </div>
         </div>
       </div>
 
-      {/* Filter and Search Bar */}
-      <div className="bg-white rounded-xl border border-cream-200 p-3 sm:p-4 shadow-xs space-y-3 sm:space-y-4">
-        {/* Search */}
-        <div className="relative">
+      {/* Filters & Search */}
+      <div className="bg-white rounded-xl border border-cream-200 p-3 sm:p-4 shadow-xs space-y-3">
+        <div className="flex flex-col sm:flex-row gap-2.5">
           <input
             type="text"
-            placeholder="Cari brand atau event..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-4 py-2 text-xs sm:text-sm rounded-lg border border-cream-300 focus:outline-none focus:ring-2 focus:ring-rosebrand-500 bg-cream-50/40"
+            placeholder="Cari nama sepatu, sandal, atau tas..."
+            className="flex-1 text-xs sm:text-sm rounded-lg border border-cream-300 px-3.5 py-2 bg-cream-50/40 focus:outline-none focus:ring-2 focus:ring-rosebrand-500"
           />
-          <svg
-            className="w-4 h-4 text-espresso-700/40 absolute left-3 top-2.5 sm:top-3"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
+          <select
+            value={sortBy}
+            onChange={(e) =>
+              setSortBy(e.target.value as 'order' | 'price_asc' | 'price_desc')
+            }
+            className="text-xs sm:text-sm rounded-lg border border-cream-300 px-3 py-2 bg-cream-50/40 font-semibold text-espresso-800 focus:outline-none focus:ring-2 focus:ring-rosebrand-500"
           >
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-          </svg>
+            <option value="order">Urutan Katalog</option>
+            <option value="price_asc">Harga Termurah</option>
+            <option value="price_desc">Harga Termahal</option>
+          </select>
         </div>
 
-        {/* Filter by Event */}
-        {activeEventList.length > 1 && (
-          <div>
-            <span className="block text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-espresso-700/60 mb-1.5">
-              Pilih Event
-            </span>
-            <div className="flex gap-1.5 sm:gap-2 overflow-x-auto pb-1 scrollbar-none touch-pan-x">
-              {activeEventList.map((ev) => (
-                <button
-                  key={ev}
-                  onClick={() => {
-                    setSelectedEvent(ev);
-                    setSelectedBrand('all');
-                  }}
-                  className={`text-xs px-3 py-1.5 rounded-full whitespace-nowrap font-medium transition active:scale-95 ${
-                    selectedEvent === ev
-                      ? 'bg-rosebrand-500 text-white shadow-xs'
-                      : 'bg-cream-100 text-espresso-800 hover:bg-cream-200'
-                  }`}
-                >
-                  {ev === 'all' ? 'Semua Event' : ev}
-                </button>
-              ))}
-            </div>
+        {/* Event Pills */}
+        {events.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              onClick={() => {
+                setSelectedEventId('all');
+                setSelectedCategory('all');
+              }}
+              className={`text-xs px-3 py-1.5 rounded-full font-semibold transition ${
+                selectedEventId === 'all'
+                  ? 'bg-rosebrand-500 text-white'
+                  : 'bg-cream-100 text-espresso-800 hover:bg-cream-200'
+              }`}
+            >
+              Semua Event
+            </button>
+            {events.map((ev) => (
+              <button
+                key={ev.id}
+                onClick={() => {
+                  setSelectedEventId(ev.id);
+                  setSelectedCategory('all');
+                }}
+                className={`text-xs px-3 py-1.5 rounded-full font-semibold transition ${
+                  selectedEventId === ev.id
+                    ? 'bg-rosebrand-500 text-white'
+                    : 'bg-cream-100 text-espresso-800 hover:bg-cream-200'
+                }`}
+              >
+                {ev.name}
+              </button>
+            ))}
           </div>
         )}
 
-        {/* Filter by Brand */}
-        {activeBrandList.length > 1 && (
-          <div>
-            <span className="block text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-espresso-700/60 mb-1.5">
-              Pilih Brand
+        {/* Category Pills */}
+        {categories.length > 1 && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-cream-100">
+            {categories.map((cat) => (
+              <button
+                key={cat}
+                onClick={() => setSelectedCategory(cat)}
+                className={`text-xs px-3 py-1 rounded-lg font-medium transition ${
+                  selectedCategory === cat
+                    ? 'bg-espresso-800 text-cream-50'
+                    : 'bg-cream-100 text-espresso-700 hover:bg-cream-200'
+                }`}
+              >
+                {cat === 'all' ? 'Semua Kategori' : cat}
+              </button>
+            ))}
+            <span className="ml-auto text-[11px] text-espresso-700/60 font-medium">
+              {filteredProducts.length} produk
             </span>
-            <div className="flex gap-1.5 sm:gap-2 overflow-x-auto pb-1 scrollbar-none touch-pan-x">
-              {activeBrandList.map((br) => (
-                <button
-                  key={br}
-                  onClick={() => setSelectedBrand(br)}
-                  className={`text-xs px-3 py-1 rounded-md whitespace-nowrap font-medium transition active:scale-95 ${
-                    selectedBrand === br
-                      ? 'bg-espresso-800 text-cream-50'
-                      : 'bg-cream-100 text-espresso-700 hover:bg-cream-200'
-                  }`}
-                >
-                  {br === 'all' ? 'Semua Brand' : br}
-                </button>
-              ))}
-            </div>
           </div>
         )}
       </div>
 
-      {/* Main Content: Grouped by Event & Brand */}
-      {loading ? (
-        <div className="py-16 text-center text-espresso-700/50 text-sm">Memuat katalog...</div>
-      ) : groupedData.size === 0 ? (
-        <div className="py-12 sm:py-16 text-center bg-white rounded-xl border border-cream-200 p-6 sm:p-8 space-y-2">
-          <p className="text-espresso-800 text-sm font-semibold">
-            Belum ada katalog aktif yang tersedia.
-          </p>
+      {/* Product Grid */}
+      {loadingCatalog ? (
+        <div className="bg-white rounded-xl border border-cream-200 p-12 text-center text-sm text-espresso-700/60">
+          Memuat katalog marketplace...
+        </div>
+      ) : filteredProducts.length === 0 ? (
+        <div className="bg-white rounded-xl border border-cream-200 p-12 text-center space-y-2">
+          <p className="text-sm font-bold text-espresso-900">Belum ada produk aktif.</p>
           <p className="text-xs text-espresso-700/60">
-            Nantikan update katalog terbaru segera.
+            Cek filter pencarian atau tunggu admin menambahkan katalog event.
           </p>
         </div>
       ) : (
-        <div className="space-y-8 sm:space-y-10">
-          {Array.from(groupedData.entries()).map(([eventName, brandMap]) => (
-            <section key={eventName} className="space-y-4 sm:space-y-5">
-              {/* Event Section Heading */}
-              <div className="flex items-center gap-2 border-b border-cream-300 pb-2">
-                <span className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-rosebrand-500"></span>
-                <h2 className="text-base sm:text-xl font-bold text-espresso-900 tracking-tight">
-                  {eventName}
-                </h2>
-                <span className="text-[9px] sm:text-[10px] bg-emerald-100 text-emerald-800 font-semibold px-2 py-0.5 rounded">
-                  Aktif
-                </span>
-              </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4">
+          {filteredProducts.map((product) => {
+            const disc = discountPercent(product.original_price, product.sale_price);
+            const estTotal = product.sale_price + flatFee;
+            const evName = eventMap.get(product.event_id)?.name;
 
-              {/* Sub-groups by Brand */}
-              <div className="space-y-5">
-                {Array.from(brandMap.entries()).map(([brandName, brandPages]) => (
-                  <div key={brandName} className="space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <h3 className="text-xs sm:text-sm font-bold text-espresso-900 uppercase tracking-wide bg-cream-100 border border-cream-200 px-2.5 py-1 rounded-md">
-                          Brand: {brandName}
-                        </h3>
-                        <span className="text-[11px] sm:text-xs text-espresso-700/60 font-medium">({brandPages.length} Halaman)</span>
-                      </div>
-                      <span className="text-[11px] text-rosebrand-600 font-medium">Buka & Geser →</span>
+            return (
+              <div
+                key={product.id}
+                onClick={() => openProductModal(product)}
+                className="bg-white rounded-xl border border-cream-200 overflow-hidden shadow-xs hover:shadow-md transition cursor-pointer flex flex-col group"
+              >
+                <div className="relative aspect-square bg-cream-50 overflow-hidden">
+                  {product.image_url ? (
+                    <img
+                      src={product.image_url}
+                      alt={product.name}
+                      loading="lazy"
+                      className="w-full h-full object-cover group-hover:scale-105 transition duration-200"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center text-xs text-espresso-700/40">
+                      Tanpa Foto
+                    </div>
+                  )}
+
+                  {disc > 0 && (
+                    <span className="absolute top-2 left-2 bg-rosebrand-600 text-white text-[10px] font-black px-2 py-0.5 rounded-md shadow-xs">
+                      -{disc}%
+                    </span>
+                  )}
+
+                  <span className="absolute bottom-2 left-2 bg-espresso-900/75 text-white text-[9px] font-semibold px-1.5 py-0.5 rounded">
+                    {product.category}
+                  </span>
+
+                  {!product.is_available && (
+                    <div className="absolute inset-0 bg-black/50 flex items-center justify-center">
+                      <span className="bg-red-600 text-white text-xs font-bold px-3 py-1 rounded-full">
+                        Habis
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="p-3 flex-1 flex flex-col justify-between space-y-2">
+                  <div className="space-y-1">
+                    {evName && (
+                      <span className="text-[9px] uppercase tracking-wider font-bold text-rosebrand-600 block truncate">
+                        {evName}
+                      </span>
+                    )}
+                    <h3 className="text-xs sm:text-sm font-bold text-espresso-900 line-clamp-2 leading-snug">
+                      {product.name}
+                    </h3>
+                  </div>
+
+                  <div className="space-y-1.5 pt-1">
+                    <div>
+                      {product.original_price > product.sale_price && (
+                        <span className="text-[11px] text-espresso-700/50 line-through block">
+                          {formatRupiah(product.original_price)}
+                        </span>
+                      )}
+                      <span className="text-sm sm:text-base font-black text-rosebrand-600 block">
+                        {formatRupiah(product.sale_price)}
+                      </span>
                     </div>
 
-                    {/* Catalog Pages Grid (Responsive for Mobile: 2 cols, Tablet: 3-4 cols, Desktop: 5 cols) */}
-                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5 sm:gap-4">
-                      {brandPages.map((page, idx) => (
-                        <div
-                          key={page.id}
-                          onClick={() => openLightbox(brandPages, idx)}
-                          className="bg-white rounded-xl border border-cream-200 overflow-hidden shadow-xs hover:shadow-sm transition cursor-pointer group flex flex-col active:scale-[0.98]"
-                        >
-                          <div className="relative aspect-[3/4] bg-cream-50 overflow-hidden">
-                            <img
-                              src={page.imageUrl}
-                              alt={`${page.brand} Hal ${page.pageNumber}`}
-                              loading="lazy"
-                              className="w-full h-full object-contain group-hover:scale-102 transition duration-200 bg-white"
-                            />
-                            <div className="absolute top-1.5 left-1.5 sm:top-2 sm:left-2">
-                              <span className="bg-espresso-900/75 text-white text-[9px] sm:text-[10px] px-1.5 py-0.5 rounded font-mono font-medium">
-                                Hal {page.pageNumber}
-                              </span>
-                            </div>
-                          </div>
+                    <div className="bg-cream-50 border border-cream-200 rounded-lg px-2 py-1 text-[10px] text-espresso-800 leading-tight">
+                      <span className="block font-semibold">
+                        + Fee jastip {formatRupiah(flatFee)}
+                      </span>
+                      <span className="font-bold text-espresso-900">
+                        Total estimasi: {formatRupiah(estTotal)}
+                      </span>
+                    </div>
 
-                          <div className="p-2 bg-cream-50/40 border-t border-cream-200 text-center">
-                            <p className="text-[11px] sm:text-xs font-bold text-espresso-900 truncate">
-                              {page.brand}
-                            </p>
-                            <p className="text-[10px] text-espresso-700/60">
-                              Halaman {page.pageNumber}
-                            </p>
-                          </div>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openProductModal(product);
+                      }}
+                      className="w-full py-1.5 rounded-lg bg-espresso-800 hover:bg-espresso-900 text-cream-50 text-[11px] font-bold transition"
+                    >
+                      Pilih Varian &amp; Pesan
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Product Detail & Variant Picker Modal */}
+      {activeProduct && (
+        <div
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
+          onClick={() => setActiveProduct(null)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-cream-200 max-w-2xl w-full overflow-hidden shadow-2xl my-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="grid grid-cols-1 md:grid-cols-2">
+              <div className="bg-cream-50 relative aspect-square md:aspect-auto flex items-center justify-center p-3">
+                {activeProduct.image_url ? (
+                  <img
+                    src={activeProduct.image_url}
+                    alt={activeProduct.name}
+                    className="w-full max-h-80 object-contain rounded-xl bg-white"
+                  />
+                ) : (
+                  <span className="text-xs text-espresso-700/50">Tanpa Foto</span>
+                )}
+              </div>
+
+              <div className="p-5 space-y-4 flex flex-col justify-between">
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-rosebrand-600">
+                        {activeProduct.category}
+                      </span>
+                      <h2 className="text-lg font-extrabold text-espresso-900">
+                        {activeProduct.name}
+                      </h2>
+                    </div>
+                    <button
+                      onClick={() => setActiveProduct(null)}
+                      className="text-xs font-bold text-espresso-700 hover:text-espresso-900 px-2 py-1"
+                    >
+                      Tutup
+                    </button>
+                  </div>
+
+                  {/* Price & Fee Keterangan */}
+                  <div className="bg-rosebrand-50/70 border border-rosebrand-200 rounded-xl p-3 space-y-1">
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-xl font-black text-rosebrand-600">
+                        {formatRupiah(activeProduct.sale_price)}
+                      </span>
+                      {activeProduct.original_price > activeProduct.sale_price && (
+                        <span className="text-xs text-espresso-700/50 line-through">
+                          {formatRupiah(activeProduct.original_price)}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-espresso-800">
+                      + Fee Jastip Flat: <strong>{formatRupiah(flatFee)} / item</strong>
+                    </p>
+                    <p className="text-xs font-extrabold text-espresso-900">
+                      Subtotal per pcs: {formatRupiah(activeProduct.sale_price + flatFee)} (diluar ongkir)
+                    </p>
+                  </div>
+
+                  {/* Variant Selector */}
+                  {Array.isArray(activeProduct.variants) &&
+                    activeProduct.variants.length > 0 && (
+                      <div className="space-y-1.5">
+                        <label className="block text-[11px] font-bold uppercase text-espresso-800">
+                          Pilih Varian / Warna
+                        </label>
+                        <div className="flex flex-wrap gap-1.5">
+                          {activeProduct.variants.map((v) => (
+                            <button
+                              key={v}
+                              type="button"
+                              onClick={() => setPickedVariant(v)}
+                              className={`text-xs px-2.5 py-1 rounded-lg border font-medium transition ${
+                                pickedVariant === v
+                                  ? 'bg-rosebrand-500 text-white border-rosebrand-500'
+                                  : 'bg-cream-50 text-espresso-800 border-cream-300 hover:bg-cream-100'
+                              }`}
+                            >
+                              {v}
+                            </button>
+                          ))}
                         </div>
-                      ))}
+                      </div>
+                    )}
+
+                  {/* Size Selector */}
+                  {Array.isArray(activeProduct.sizes) && activeProduct.sizes.length > 0 && (
+                    <div className="space-y-1.5">
+                      <label className="block text-[11px] font-bold uppercase text-espresso-800">
+                        Pilih Ukuran
+                      </label>
+                      <div className="flex flex-wrap gap-1.5">
+                        {activeProduct.sizes.map((sz) => (
+                          <button
+                            key={sz}
+                            type="button"
+                            onClick={() => setPickedSize(sz)}
+                            className={`text-xs min-w-[38px] px-2.5 py-1 rounded-lg border font-semibold transition ${
+                              pickedSize === sz
+                                ? 'bg-espresso-900 text-white border-espresso-900'
+                                : 'bg-cream-50 text-espresso-800 border-cream-300 hover:bg-cream-100'
+                            }`}
+                          >
+                            {sz}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Qty & Optional Note */}
+                  <div className="grid grid-cols-3 gap-2">
+                    <div>
+                      <label className="block text-[11px] font-bold uppercase text-espresso-800 mb-1">
+                        Jumlah
+                      </label>
+                      <div className="flex items-center border border-cream-300 rounded-lg bg-cream-50/40">
+                        <button
+                          type="button"
+                          onClick={() => setPickedQty((q) => Math.max(1, q - 1))}
+                          className="px-2.5 py-1.5 text-sm font-bold text-espresso-800"
+                        >
+                          -
+                        </button>
+                        <span className="flex-1 text-center text-xs font-bold">
+                          {pickedQty}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setPickedQty((q) => Math.min(50, q + 1))}
+                          className="px-2.5 py-1.5 text-sm font-bold text-espresso-800"
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+                    <div className="col-span-2">
+                      <label className="block text-[11px] font-bold uppercase text-espresso-800 mb-1">
+                        Warna Khusus / Cadangan
+                      </label>
+                      <input
+                        type="text"
+                        value={itemNote}
+                        onChange={(e) => setItemNote(e.target.value)}
+                        placeholder="Misal: utamakan maroon, cadangan black"
+                        className="w-full text-xs border border-cream-300 rounded-lg px-2.5 py-2 bg-cream-50/40 focus:outline-none focus:ring-2 focus:ring-rosebrand-500"
+                      />
                     </div>
                   </div>
-                ))}
+                </div>
+
+                <div className="space-y-2 pt-3 border-t border-cream-200">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-espresso-700">
+                      Total ({pickedQty}x barang + fee {formatRupiah(flatFee * pickedQty)}):
+                    </span>
+                    <strong className="text-base text-rosebrand-600 font-black">
+                      {formatRupiah((activeProduct.sale_price + flatFee) * pickedQty)}
+                    </strong>
+                  </div>
+
+                  {!activeProduct.is_available ? (
+                    <button
+                      disabled
+                      className="w-full py-2.5 rounded-xl bg-cream-200 text-espresso-700 text-xs font-bold"
+                    >
+                      Stok Sedang Habis
+                    </button>
+                  ) : customer ? (
+                    <button
+                      type="button"
+                      disabled={addingToCart}
+                      onClick={handleAddToCart}
+                      className="w-full py-2.5 rounded-xl bg-rosebrand-500 hover:bg-rosebrand-600 disabled:opacity-50 text-white text-xs sm:text-sm font-bold shadow-xs transition"
+                    >
+                      {addingToCart ? 'Menambahkan...' : '+ Masukkan Keranjang'}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAuthInitialMode('login');
+                        setAuthModalOpen(true);
+                      }}
+                      className="w-full py-2.5 rounded-xl bg-espresso-800 hover:bg-espresso-900 text-white text-xs sm:text-sm font-bold transition"
+                    >
+                      Masuk / Daftar Akun untuk Pesan →
+                    </button>
+                  )}
+                </div>
               </div>
-            </section>
-          ))}
+            </div>
+          </div>
         </div>
       )}
 
-      {/* Lightbox Fullscreen with Next/Prev and Swipe Support */}
-      {currentItem && lightboxGroup && (
+      {/* Slide-Over Cart Drawer (Logged-in Customer Only) */}
+      {cartOpen && customer && (
         <div
-          className="fixed inset-0 z-50 bg-black/90 backdrop-blur-xs flex flex-col justify-between p-2 sm:p-4 select-none touch-none"
-          onClick={closeLightbox}
-          onTouchStart={handleTouchStart}
-          onTouchEnd={handleTouchEnd}
+          className="fixed inset-0 z-50 bg-black/50 flex justify-end"
+          onClick={() => setCartOpen(false)}
         >
-          {/* Top Bar: Info & Close Button */}
           <div
-            className="flex items-center justify-between py-2 px-3 bg-white/10 rounded-xl text-white backdrop-blur-md shrink-0 mb-2"
+            className="bg-white w-full max-w-md h-full flex flex-col shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div>
-              <span className="text-[11px] font-bold text-rosebrand-200 uppercase tracking-wide block">
-                {currentItem.brand} — {currentItem.event}
-              </span>
-              <span className="text-xs font-semibold text-white">
-                Halaman {currentItem.pageNumber} ({lightboxIndex + 1} dari {lightboxGroup.length})
-              </span>
+            <div className="p-4 border-b border-cream-200 flex items-center justify-between">
+              <div>
+                <h2 className="font-extrabold text-base text-espresso-900">
+                  Keranjang Booking ({cartSummary.totalQty} item)
+                </h2>
+                <p className="text-[11px] text-espresso-700/70">
+                  Fee jastip {formatRupiah(flatFee)} / item otomatis ditambahkan
+                </p>
+              </div>
+              <button
+                onClick={() => setCartOpen(false)}
+                className="text-xs font-bold text-espresso-700 hover:text-espresso-900 px-2 py-1"
+              >
+                Tutup
+              </button>
             </div>
 
-            <button
-              onClick={closeLightbox}
-              className="bg-white/20 hover:bg-white/30 active:scale-90 text-white rounded-full w-8 h-8 flex items-center justify-center text-sm font-bold transition"
-              title="Tutup (Esc)"
-            >
-              ✕
-            </button>
-          </div>
+            <div className="flex-1 overflow-y-auto p-4 space-y-3">
+              {cart.length === 0 ? (
+                <div className="text-center py-12 space-y-2">
+                  <p className="text-sm font-bold text-espresso-800">Keranjang masih kosong</p>
+                  <p className="text-xs text-espresso-700/60">
+                    Pilih produk dari katalog untuk diajukan booking.
+                  </p>
+                </div>
+              ) : (
+                cart.map((item) => {
+                  const prod = item.product;
+                  const unitPrice = Number(prod?.sale_price || 0);
+                  const rowTotal = (unitPrice + flatFee) * item.qty;
 
-          {/* Center Image Container with Previous & Next Navigation */}
-          <div
-            className="relative flex-1 flex items-center justify-center overflow-hidden min-h-0"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Previous Button */}
-            {lightboxGroup.length > 1 && (
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  showPrev();
-                }}
-                className="absolute left-1 sm:left-4 z-20 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-black/50 hover:bg-black/75 active:scale-90 text-white flex items-center justify-center text-xl font-bold transition border border-white/20 backdrop-blur-xs shadow-lg"
-                title="Halaman Sebelumnya (←)"
-              >
-                ‹
-              </button>
+                  return (
+                    <div
+                      key={item.id}
+                      className="border border-cream-200 rounded-xl p-3 flex gap-3 bg-cream-50/40"
+                    >
+                      <img
+                        src={prod?.image_url || '/logo.jpg'}
+                        alt={prod?.name || 'Produk'}
+                        className="w-16 h-16 rounded-lg object-cover border border-cream-200 bg-white shrink-0"
+                      />
+                      <div className="flex-1 min-w-0 space-y-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <h3 className="text-xs font-extrabold text-espresso-900 truncate">
+                            {prod?.name || 'Produk'}
+                          </h3>
+                          <button
+                            onClick={() => handleRemoveCartItem(item.id)}
+                            className="text-[11px] text-red-600 hover:underline shrink-0"
+                          >
+                            Hapus
+                          </button>
+                        </div>
+
+                        <p className="text-[11px] text-espresso-700/80">
+                          {[item.variant, item.size ? `Size ${item.size}` : '']
+                            .filter(Boolean)
+                            .join(' • ')}
+                        </p>
+                        {item.note && (
+                          <p className="text-[10px] text-espresso-700/70 italic">
+                            Catatan: {item.note}
+                          </p>
+                        )}
+
+                        <div className="text-[11px] text-espresso-800">
+                          Harga {formatRupiah(unitPrice)} + Fee {formatRupiah(flatFee)} ={' '}
+                          <strong>{formatRupiah(unitPrice + flatFee)}/pcs</strong>
+                        </div>
+
+                        <div className="flex items-center justify-between pt-1">
+                          <div className="flex items-center border border-cream-300 rounded-lg bg-white">
+                            <button
+                              onClick={() => handleUpdateCartQty(item.id, item.qty - 1)}
+                              className="px-2 py-0.5 text-xs font-bold"
+                            >
+                              -
+                            </button>
+                            <span className="px-2 text-xs font-bold">{item.qty}</span>
+                            <button
+                              onClick={() => handleUpdateCartQty(item.id, item.qty + 1)}
+                              className="px-2 py-0.5 text-xs font-bold"
+                            >
+                              +
+                            </button>
+                          </div>
+                          <strong className="text-xs font-black text-rosebrand-600">
+                            {formatRupiah(rowTotal)}
+                          </strong>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {cart.length > 0 && (
+              <div className="p-4 border-t border-cream-200 bg-cream-50 space-y-3">
+                <input
+                  type="text"
+                  value={bookingNote}
+                  onChange={(e) => setBookingNote(e.target.value)}
+                  placeholder="Catatan tambahan untuk semua pesanan (opsional)..."
+                  className="w-full text-xs border border-cream-300 rounded-lg px-3 py-2 bg-white"
+                />
+
+                <div className="space-y-1 text-xs">
+                  <div className="flex justify-between text-espresso-700">
+                    <span>Subtotal Harga Barang ({cartSummary.totalQty} pcs)</span>
+                    <span>{formatRupiah(cartSummary.subtotalGoods)}</span>
+                  </div>
+                  <div className="flex justify-between text-espresso-700">
+                    <span>
+                      Fee Jastip ({cartSummary.totalQty} × {formatRupiah(flatFee)})
+                    </span>
+                    <span>{formatRupiah(cartSummary.totalFee)}</span>
+                  </div>
+                  <div className="flex justify-between text-sm font-black text-espresso-900 pt-1.5 border-t border-cream-200">
+                    <span>Estimasi Bayar (Diluar Ongkir)</span>
+                    <span className="text-rosebrand-600">
+                      {formatRupiah(cartSummary.estimatedTotal)}
+                    </span>
+                  </div>
+                </div>
+
+                <p className="text-[11px] bg-amber-50 border border-amber-200 text-amber-900 rounded-lg p-2.5 leading-snug">
+                  Checkout baru bisa dibayar (QRIS / Transfer) setelah admin konfirmasi barang tersedia.
+                </p>
+
+                <button
+                  disabled={submittingBooking}
+                  onClick={handleSubmitBooking}
+                  className="w-full py-3 rounded-xl bg-rosebrand-500 hover:bg-rosebrand-600 disabled:opacity-50 text-white text-xs sm:text-sm font-bold shadow-xs transition"
+                >
+                  {submittingBooking
+                    ? 'Mengajukan Booking...'
+                    : `Ajukan Booking (${cartSummary.totalQty} Item)`}
+                </button>
+              </div>
             )}
-
-            {/* Main Image */}
-            <img
-              src={currentItem.imageUrl}
-              alt={`${currentItem.brand} Halaman ${currentItem.pageNumber}`}
-              className="max-w-full max-h-full object-contain rounded-lg shadow-2xl transition-transform duration-200"
-            />
-
-            {/* Next Button */}
-            {lightboxGroup.length > 1 && (
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  showNext();
-                }}
-                className="absolute right-1 sm:right-4 z-20 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-black/50 hover:bg-black/75 active:scale-90 text-white flex items-center justify-center text-xl font-bold transition border border-white/20 backdrop-blur-xs shadow-lg"
-                title="Halaman Berikutnya (→)"
-              >
-                ›
-              </button>
-            )}
-          </div>
-
-          {/* Bottom Bar: Touch Indicator & Quick Page Dots on Mobile */}
-          <div
-            className="py-2 text-center text-white/70 text-[11px] shrink-0 mt-2 flex items-center justify-center gap-3"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              onClick={showPrev}
-              disabled={lightboxGroup.length <= 1}
-              className="px-3 py-1 bg-white/10 rounded-lg hover:bg-white/20 active:scale-95 text-xs text-white"
-            >
-              ← Sebelumnya
-            </button>
-            <span className="text-[10px] opacity-75 hidden sm:inline">
-              Gunakan tombol panah ‹ ›, tombol keyboard (← / →), atau geser layar di HP
-            </span>
-            <span className="text-[10px] opacity-75 sm:hidden">
-              Geser layar untuk ganti halaman
-            </span>
-            <button
-              onClick={showNext}
-              disabled={lightboxGroup.length <= 1}
-              className="px-3 py-1 bg-white/10 rounded-lg hover:bg-white/20 active:scale-95 text-xs text-white"
-            >
-              Berikutnya →
-            </button>
           </div>
         </div>
       )}
+
+      {/* Customer Auth Modal */}
+      <AuthModal
+        open={authModalOpen}
+        initialMode={authInitialMode}
+        onClose={() => setAuthModalOpen(false)}
+        onSuccess={(user) => {
+          setCustomer(user);
+          void loadCart();
+          showToast(`Berhasil masuk sebagai ${user.full_name}`);
+        }}
+      />
     </div>
   );
 }

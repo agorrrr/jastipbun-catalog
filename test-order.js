@@ -152,4 +152,47 @@ assert.ok(!refMsgSimple.includes('Nominal Refund'));
 const refMsgAmt = parser.formatRefundMessage('Ezakasep', 15000);
 assert.ok(refMsgAmt.includes('Nominal Refund : *Rp 15.000*'));
 
-console.log('ALL ORDERS PARSER & CALCULATION CHECKS PASSED');
+// 6. Format Rupiah edge cases
+assert.strictEqual(parser.formatRupiah(0), 'Rp 0');
+assert.strictEqual(parser.formatRupiah(15000), 'Rp 15.000');
+assert.strictEqual(parser.formatRupiah(-15000), '-Rp 15.000');
+
+// 7. Marketplace helpers (cart summary + flat fee, discount %, slugify)
+const market = loadTsModule('app/lib/market-types.ts');
+const cartSummary = market.calcCartSummary(
+  [
+    { id: 1, customer_id: 'c1', product_id: 1, variant: 'Black', size: '38', note: '', qty: 2, product: { sale_price: 52000 } },
+    { id: 2, customer_id: 'c1', product_id: 2, variant: 'Ivory', size: 'All Size', note: '', qty: 1, product: { sale_price: 89000 } },
+  ],
+  15000
+);
+assert.strictEqual(cartSummary.totalQty, 3);
+assert.strictEqual(cartSummary.subtotalGoods, 193000);
+assert.strictEqual(cartSummary.totalFee, 45000);
+assert.strictEqual(cartSummary.estimatedTotal, 238000);
+
+assert.strictEqual(market.discountPercent(200000, 50000), 75);
+assert.strictEqual(market.discountPercent(50000, 50000), 0);
+assert.strictEqual(market.discountPercent(0, 50000), 0);
+assert.strictEqual(market.slugifyText('  Avril Heels (Cream/Black)! '), 'avril-heels-cream-black');
+
+// 8. Melstore 67-product seed integrity & local asset files
+const seed = JSON.parse(
+  fs.readFileSync(path.join(__dirname, 'app/lib/melstore-seed.json'), 'utf8')
+);
+assert.strictEqual(seed.length, 67);
+assert.strictEqual(seed.filter((p) => p.category === 'Shoes Series').length, 51);
+assert.strictEqual(seed.filter((p) => p.category === 'Bag Series').length, 16);
+const seenSlugs = new Set();
+for (const item of seed) {
+  assert.ok(item.slug && !seenSlugs.has(item.slug), `Duplicate/empty slug: ${item.slug}`);
+  seenSlugs.add(item.slug);
+  assert.ok(item.salePrice > 0, `Invalid salePrice for ${item.slug}`);
+  assert.ok(item.originalPrice >= item.salePrice, `Original < sale for ${item.slug}`);
+  assert.ok(Array.isArray(item.variants) && item.variants.length > 0);
+  assert.ok(Array.isArray(item.sizes) && item.sizes.length > 0);
+  const imgDiskPath = path.join(__dirname, 'public', item.imageUrl.replace(/^\//, ''));
+  assert.ok(fs.existsSync(imgDiskPath), `Missing image asset: ${imgDiskPath}`);
+}
+
+console.log('ALL ORDERS & MARKETPLACE CHECKS PASSED');

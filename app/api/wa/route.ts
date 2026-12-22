@@ -1,8 +1,7 @@
 import { NextResponse } from 'next/server';
 import { renderNotaPngBuffer } from '../../lib/nota-image';
-import { formatWaInvoiceMessage, normalizePhone } from '../../lib/orders-parser';
+import { formatWaInvoiceMessage } from '../../lib/orders-parser';
 import { readOrdersDb, updateOrderRecord } from '../../lib/orders-store';
-import type { OrderSettings } from '../../lib/types';
 import {
   connectWhatsApp,
   disconnectWhatsApp,
@@ -11,6 +10,7 @@ import {
   sendInvoicesViaCloudAuth,
   sendWhatsAppText,
 } from '../../lib/wa-baileys';
+import { callGateway, dispatchWaMessage, getGatewayConfig } from '../../lib/wa-dispatch';
 import { clearCloudWaAuth, getCloudWaMeta } from '../../lib/wa-cloud-auth';
 
 export const dynamic = 'force-dynamic';
@@ -19,36 +19,6 @@ export const maxDuration = 60;
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function getGatewayConfig(settings: OrderSettings) {
-  const url = (settings.waGatewayUrl || '').trim().replace(/\/+$/, '');
-  const token = (settings.waGatewayToken || '').trim();
-  return { url, token, enabled: Boolean(url) };
-}
-
-async function callGateway(
-  gateway: { url: string; token: string },
-  endpoint: string,
-  init: RequestInit = {}
-) {
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    ...((init.headers as Record<string, string>) || {}),
-  };
-  if (gateway.token) {
-    headers.Authorization = `Bearer ${gateway.token}`;
-  }
-  const res = await fetch(`${gateway.url}${endpoint}`, {
-    ...init,
-    headers,
-    cache: 'no-store',
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(data.error || `Gateway HTTP ${res.status}`);
-  }
-  return data;
 }
 
 export async function GET() {
@@ -166,13 +136,6 @@ export async function POST(req: Request) {
       const text = String(payload?.text || '').trim();
       const imageDataUrl = String(payload?.imageDataUrl || '').trim();
 
-      const phoneNorm = normalizePhone(phoneRaw);
-      if (!phoneNorm) {
-        return NextResponse.json(
-          { error: `Nomor WhatsApp tidak valid (${phoneRaw || 'kosong'})` },
-          { status: 400 }
-        );
-      }
       if (!text && !imageDataUrl) {
         return NextResponse.json(
           { error: 'Isi pesan atau gambar bukti wajib ada' },
@@ -194,58 +157,19 @@ export async function POST(req: Request) {
         imageBuffer = Buffer.from(match[2], 'base64');
       }
 
-      if (!gw.enabled && process.env.VERCEL) {
-        const cloudMeta = await getCloudWaMeta();
-        if (!cloudMeta) {
-          return NextResponse.json(
-            { error: 'Cache login WhatsApp belum ada di cloud. Scan QR dari lokal dulu.' },
-            { status: 400 }
-          );
-        }
-
-        const results = await sendInvoicesViaCloudAuth([
-          {
-            orderId: `refund-${Date.now()}`,
-            customerName,
-            phone: phoneNorm,
-            text,
-            imageBuffer,
-            imageMime,
-          },
-        ]);
-        const item = results[0];
-        if (!item?.ok) {
-          return NextResponse.json(
-            { error: item?.error || 'Gagal mengirim pesan WhatsApp' },
-            { status: 400 }
-          );
-        }
-        return NextResponse.json({ success: true, phone: phoneNorm, result: item });
-      }
-
-      if (!gw.enabled && getWaState().status !== 'open') {
-        return NextResponse.json(
-          { error: 'WhatsApp belum terhubung. Scan QR terlebih dahulu.' },
-          { status: 400 }
-        );
-      }
-
-      if (gw.enabled) {
-        await callGateway(gw, '/send', {
-          method: 'POST',
-          body: JSON.stringify({
-            phone: phoneNorm,
-            text,
-            ...(imageBuffer
-              ? { imageBase64: imageBuffer.toString('base64'), imageMime }
-              : {}),
-          }),
+      try {
+        const sent = await dispatchWaMessage({
+          customerName,
+          phone: phoneRaw,
+          text,
+          imageBuffer,
+          imageMime,
         });
-      } else {
-        await sendWhatsAppText(phoneNorm, text, imageBuffer, imageMime);
+        return NextResponse.json({ success: true, phone: sent.phone });
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : 'Gagal mengirim pesan WhatsApp';
+        return NextResponse.json({ error: msg }, { status: 400 });
       }
-
-      return NextResponse.json({ success: true, phone: phoneNorm });
     }
 
     if (action === 'send_invoices') {

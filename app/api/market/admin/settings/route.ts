@@ -1,0 +1,91 @@
+import { NextResponse } from 'next/server';
+import { isAdminAuthenticated } from '../../../../lib/admin-auth';
+import { createSupabaseAdminClient } from '../../../../lib/supabase/server';
+import { parseImageDataUrl } from '../../../../lib/supabase/storage-helper';
+
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
+export async function GET() {
+  if (!isAdminAuthenticated()) {
+    return NextResponse.json({ error: 'Akses admin diperlukan.' }, { status: 401 });
+  }
+  try {
+    const admin = createSupabaseAdminClient();
+    const { data, error } = await admin
+      .from('store_settings')
+      .select('*')
+      .eq('id', 1)
+      .maybeSingle();
+    if (error) throw error;
+    return NextResponse.json({ settings: data });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Gagal memuat pengaturan.';
+    return NextResponse.json({ error: msg }, { status: 500 });
+  }
+}
+
+export async function PATCH(req: Request) {
+  if (!isAdminAuthenticated()) {
+    return NextResponse.json({ error: 'Akses admin diperlukan.' }, { status: 401 });
+  }
+
+  try {
+    const body = await req.json();
+    const admin = createSupabaseAdminClient();
+
+    const patch: Record<string, unknown> = {
+      updated_at: new Date().toISOString(),
+    };
+
+    if (body?.fee_per_item !== undefined) {
+      patch.fee_per_item = Math.max(0, Number(body.fee_per_item) || 0);
+    }
+    if (Array.isArray(body?.bank_accounts)) {
+      patch.bank_accounts = body.bank_accounts.map(
+        (b: { bank?: string; number?: string; holder?: string }) => ({
+          bank: String(b?.bank || '').trim(),
+          number: String(b?.number || '').trim(),
+          holder: String(b?.holder || '').trim(),
+        })
+      );
+    }
+    if (typeof body?.payment_instructions === 'string') {
+      patch.payment_instructions = body.payment_instructions.trim();
+    }
+    if (body?.clearQris) {
+      patch.qris_image_url = '';
+    } else if (body?.qrisDataUrl) {
+      const { mime, ext, buffer } = parseImageDataUrl(String(body.qrisDataUrl));
+      const filePath = `qris/qris-${Date.now()}.${ext}`;
+      const { error: upErr } = await admin.storage
+        .from('market-assets')
+        .upload(filePath, buffer, { contentType: mime, upsert: true });
+      if (upErr) throw upErr;
+      const { data: pub } = admin.storage.from('market-assets').getPublicUrl(filePath);
+      patch.qris_image_url = pub.publicUrl;
+    }
+
+    const { data, error } = await admin
+      .from('store_settings')
+      .update(patch)
+      .eq('id', 1)
+      .select('*')
+      .single();
+
+    if (error) throw error;
+
+    // Keep product-level fee_per_item synchronized if flat fee updated
+    if (typeof patch.fee_per_item === 'number') {
+      await admin
+        .from('products')
+        .update({ fee_per_item: patch.fee_per_item })
+        .gt('id', 0);
+    }
+
+    return NextResponse.json({ settings: data });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Gagal menyimpan pengaturan.';
+    return NextResponse.json({ error: msg }, { status: 400 });
+  }
+}

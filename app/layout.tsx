@@ -54,7 +54,13 @@ export default function RootLayout({
                 href="/"
                 className="px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full text-xs font-semibold hover:bg-cream-200 transition text-espresso-800"
               >
-                Katalog
+                Belanja
+              </Link>
+              <Link
+                href="/akun"
+                className="px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full text-xs font-semibold hover:bg-cream-200 transition text-espresso-800"
+              >
+                Pesanan Saya
               </Link>
               <Link
                 href="/orderan"
