@@ -176,27 +176,34 @@ assert.strictEqual(market.discountPercent(50000, 50000), 0);
 assert.strictEqual(market.discountPercent(0, 50000), 0);
 assert.strictEqual(market.slugifyText('  Avril Heels (Cream/Black)! '), 'avril-heels-cream-black');
 assert.strictEqual(market.CHECKOUT_ENABLED, false);
+assert.strictEqual(market.ORDER_FORM_URL, 'https://forms.gle/qQg6a5qecYZC5myE9');
 
-const cartListText = market.buildCartListText(
-  [
-    {
-      id: 1,
-      customer_id: 'c1',
-      product_id: 1,
-      variant: 'Cream',
-      size: '36',
-      note: 'Cadangan Hitam',
-      qty: 2,
-      product: { name: 'Adiva Sandal', sale_price: 52000 },
-    },
-  ],
-  15000,
-  'Sari'
+const cartListText = market.buildCartListText([
+  {
+    id: 1,
+    customer_id: 'c1',
+    product_id: 1,
+    variant: 'Camel',
+    size: '42',
+    note: '',
+    qty: 1,
+    product: { name: 'Avril', sale_price: 22000 },
+  },
+  {
+    id: 2,
+    customer_id: 'c1',
+    product_id: 2,
+    variant: 'Cream',
+    size: '36',
+    note: 'Cadangan Hitam',
+    qty: 2,
+    product: { name: 'Adiva Sandal', sale_price: 52000 },
+  },
+]);
+assert.strictEqual(
+  cartListText,
+  'Avril - Camel - 42\nAdiva Sandal - Cream - 36\nAdiva Sandal - Cream - 36'
 );
-assert.ok(cartListText.includes('List Keranjang Jastipbun'));
-assert.ok(cartListText.includes('Adiva Sandal (Cream / Size 36) 2x'));
-assert.ok(cartListText.includes('Rp 134.000'));
-assert.ok(cartListText.includes('Cadangan Hitam'));
 
 // 7b. Excel color->size stock map parser & booking WA message formatter
 const stockMap = market.parseStockReadyMap(

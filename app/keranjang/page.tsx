@@ -5,6 +5,7 @@ import Link from 'next/link';
 import AuthModal from '../components/AuthModal';
 import { formatRupiah } from '../lib/orders-parser';
 import {
+  ORDER_FORM_URL,
   buildCartListText,
   calcCartSummary,
   type CartItem,
@@ -84,14 +85,36 @@ export default function CartListPage() {
     }
   }
 
-  async function handleCopyList() {
-    const text = buildCartListText(cart, flatFee, customer?.full_name);
+  function copyTextSync(text: string): boolean {
     try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2500);
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      ta.style.top = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return ok;
     } catch {
-      alert('Gagal menyalin otomatis. Silakan salin manual.');
+      return false;
+    }
+  }
+
+  function handleCopyListToForm() {
+    const text = buildCartListText(cart);
+    const copiedSync = copyTextSync(text);
+    if (navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(text).catch(() => {});
+    }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 3000);
+    window.open(ORDER_FORM_URL, '_blank', 'noopener,noreferrer');
+    if (!copiedSync && !navigator.clipboard?.writeText) {
+      alert(`Gagal menyalin otomatis. Salin manual:\n${text}`);
     }
   }
 
@@ -175,10 +198,10 @@ export default function CartListPage() {
           {cart.length > 0 && (
             <button
               type="button"
-              onClick={handleCopyList}
+              onClick={handleCopyListToForm}
               className="px-3.5 py-2 bg-espresso-800 hover:bg-espresso-900 text-white text-xs font-bold rounded-xl transition"
             >
-              {copied ? 'List Disalin!' : 'Salin List'}
+              {copied ? 'List Disalin & Form Dibuka!' : 'Salin list barang ke Form'}
             </button>
           )}
           <button
@@ -383,10 +406,10 @@ export default function CartListPage() {
               <div className="space-y-2 pt-2 border-t border-cream-200">
                 <button
                   type="button"
-                  onClick={handleCopyList}
+                  onClick={handleCopyListToForm}
                   className="w-full py-2.5 rounded-xl bg-espresso-800 hover:bg-espresso-900 text-white text-xs font-bold transition"
                 >
-                  {copied ? 'List Keranjang Disalin!' : 'Salin List & Estimasi'}
+                  {copied ? 'List Disalin & Form Dibuka!' : 'Salin list barang ke Form'}
                 </button>
                 <Link
                   href="/"
