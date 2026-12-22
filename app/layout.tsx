@@ -1,6 +1,5 @@
 import './globals.css';
 import type { Metadata, Viewport } from 'next';
-import Script from 'next/script';
 import Link from 'next/link';
 
 export const metadata: Metadata = {
@@ -24,12 +23,6 @@ export default function RootLayout({
 }) {
   return (
     <html lang="id">
-      <head>
-        <Script
-          src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"
-          strategy="beforeInteractive"
-        />
-      </head>
       <body className="min-h-screen bg-cream-100 text-espresso-800 antialiased flex flex-col">
         <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-xs border-b border-cream-200 px-3 sm:px-4 py-2.5 sm:py-3 shadow-xs print:hidden">
           <div className="max-w-6xl mx-auto flex items-center justify-between">
@@ -61,12 +54,6 @@ export default function RootLayout({
                 className="px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full text-xs font-semibold hover:bg-cream-200 transition text-espresso-800"
               >
                 Pesanan Saya
-              </Link>
-              <Link
-                href="/orderan"
-                className="px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full text-xs font-semibold hover:bg-cream-200 transition text-espresso-800"
-              >
-                List Order
               </Link>
               <Link
                 href="/admin"

@@ -7,26 +7,16 @@
     "salePrice": 52000,
     "imageUrl": "/catalog/melstore/adiva-sandal.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
       "Cream",
-      "Ivory",
-      "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Hitam"
     ],
     "sizes": [
       "36",
-      "37",
-      "38",
-      "39",
-      "40",
       "41",
       "42"
     ],
-    "pageNumber": 3
+    "pageNumber": 3,
+    "stockSummary": "Stok ready: Cream (36, 41, 42) | Hitam (42)."
   },
   {
     "slug": "akila-sandal",
@@ -36,15 +26,12 @@
     "salePrice": 52000,
     "imageUrl": "/catalog/melstore/akila-sandal.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Blue",
+      "Broken White",
+      "Coffee",
+      "Emerald",
+      "Lavender",
+      "Maroon"
     ],
     "sizes": [
       "36",
@@ -55,7 +42,8 @@
       "41",
       "42"
     ],
-    "pageNumber": 3
+    "pageNumber": 3,
+    "stockSummary": "Stok ready: Blue (36, 37, 38, 39, 40, 41, 42) | Broken White (36, 37, 38, 39, 40, 41, 42) | Coffee (36, 37, 38, 39, 40, 41, 42) | Emerald (36, 37, 38, 39, 40, 41, 42) | Lavender (36, 37, 38, 39, 40, 41, 42) | Maroon (36, 37, 38, 39, 40, 41, 42)."
   },
   {
     "slug": "avana-heels",
@@ -65,26 +53,13 @@
     "salePrice": 12000,
     "imageUrl": "/catalog/melstore/avana-heels.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Hitam"
     ],
     "sizes": [
-      "36",
-      "37",
-      "38",
-      "39",
-      "40",
-      "41",
-      "42"
+      "36"
     ],
-    "pageNumber": 3
+    "pageNumber": 3,
+    "stockSummary": "Stok ready: Hitam (36)."
   },
   {
     "slug": "avia-flatshoes",
@@ -94,26 +69,13 @@
     "salePrice": 42000,
     "imageUrl": "/catalog/melstore/avia-flatshoes.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Hitam"
     ],
     "sizes": [
-      "36",
-      "37",
-      "38",
-      "39",
-      "40",
-      "41",
-      "42"
+      "36"
     ],
-    "pageNumber": 3
+    "pageNumber": 3,
+    "stockSummary": "Stok ready: Hitam (36)."
   },
   {
     "slug": "avril-heels",
@@ -123,26 +85,14 @@
     "salePrice": 22000,
     "imageUrl": "/catalog/melstore/avril-heels.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Camel",
+      "Taupe"
     ],
     "sizes": [
-      "36",
-      "37",
-      "38",
-      "39",
-      "40",
-      "41",
       "42"
     ],
-    "pageNumber": 3
+    "pageNumber": 3,
+    "stockSummary": "Stok ready: Camel (42) | Taupe (42)."
   },
   {
     "slug": "biana-sandal",
@@ -152,26 +102,16 @@
     "salePrice": 52000,
     "imageUrl": "/catalog/melstore/biana-sandal.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Hitam"
     ],
     "sizes": [
       "36",
-      "37",
       "38",
       "39",
-      "40",
-      "41",
-      "42"
+      "40"
     ],
-    "pageNumber": 3
+    "pageNumber": 3,
+    "stockSummary": "Stok ready: Hitam (36, 38, 39, 40)."
   },
   {
     "slug": "birdie-slip-on",
@@ -181,26 +121,15 @@
     "salePrice": 62000,
     "imageUrl": "/catalog/melstore/birdie-slip-on.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Hitam",
+      "Taupe"
     ],
     "sizes": [
       "36",
-      "37",
-      "38",
-      "39",
-      "40",
-      "41",
-      "42"
+      "38"
     ],
-    "pageNumber": 4
+    "pageNumber": 4,
+    "stockSummary": "Stok ready: Hitam (38) | Taupe (36)."
   },
   {
     "slug": "brie-loafers",
@@ -210,26 +139,16 @@
     "salePrice": 102000,
     "imageUrl": "/catalog/melstore/brie-loafers.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Hitam"
     ],
     "sizes": [
       "36",
       "37",
       "38",
-      "39",
-      "40",
-      "41",
-      "42"
+      "41"
     ],
-    "pageNumber": 4
+    "pageNumber": 4,
+    "stockSummary": "Stok ready: Hitam (36, 37, 38, 41)."
   },
   {
     "slug": "calla-heels",
@@ -239,26 +158,13 @@
     "salePrice": 12000,
     "imageUrl": "/catalog/melstore/calla-heels.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Camel"
     ],
     "sizes": [
-      "36",
-      "37",
-      "38",
-      "39",
-      "40",
-      "41",
-      "42"
+      "36"
     ],
-    "pageNumber": 4
+    "pageNumber": 4,
+    "stockSummary": "Stok ready: Camel (36)."
   },
   {
     "slug": "celia-flatshoes",
@@ -268,26 +174,16 @@
     "salePrice": 62000,
     "imageUrl": "/catalog/melstore/celia-flatshoes.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Coffee",
+      "Hitam",
+      "Maroon"
     ],
     "sizes": [
       "36",
-      "37",
-      "38",
-      "39",
-      "40",
-      "41",
-      "42"
+      "38"
     ],
-    "pageNumber": 4
+    "pageNumber": 4,
+    "stockSummary": "Stok ready: Coffee (36) | Hitam (36) | Maroon (36, 38)."
   },
   {
     "slug": "cheryl-sandal",
@@ -297,26 +193,18 @@
     "salePrice": 62000,
     "imageUrl": "/catalog/melstore/cheryl-sandal.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
+      "Hitam",
       "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Silver"
     ],
     "sizes": [
       "36",
       "37",
       "38",
-      "39",
-      "40",
-      "41",
-      "42"
+      "39"
     ],
-    "pageNumber": 4
+    "pageNumber": 4,
+    "stockSummary": "Stok ready: Hitam (36, 38) | Maroon (36) | Silver (36, 37, 38, 39)."
   },
   {
     "slug": "delia-sandal",
@@ -326,15 +214,8 @@
     "salePrice": 42000,
     "imageUrl": "/catalog/melstore/delia-sandal.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Camel",
+      "Matcha"
     ],
     "sizes": [
       "36",
@@ -345,7 +226,8 @@
       "41",
       "42"
     ],
-    "pageNumber": 4
+    "pageNumber": 4,
+    "stockSummary": "Stok ready: Camel (36, 41) | Matcha (36, 37, 38, 39, 40, 41, 42)."
   },
   {
     "slug": "dorthea-loafers",
@@ -355,26 +237,14 @@
     "salePrice": 52000,
     "imageUrl": "/catalog/melstore/dorthea-loafers.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Hitam"
     ],
     "sizes": [
       "36",
-      "37",
-      "38",
-      "39",
-      "40",
-      "41",
-      "42"
+      "37"
     ],
-    "pageNumber": 5
+    "pageNumber": 5,
+    "stockSummary": "Stok ready: Hitam (36, 37)."
   },
   {
     "slug": "erica-sandal",
@@ -384,26 +254,14 @@
     "salePrice": 22000,
     "imageUrl": "/catalog/melstore/erica-sandal.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Cream"
     ],
     "sizes": [
       "36",
-      "37",
-      "38",
-      "39",
-      "40",
-      "41",
-      "42"
+      "41"
     ],
-    "pageNumber": 5
+    "pageNumber": 5,
+    "stockSummary": "Stok ready: Cream (36, 41)."
   },
   {
     "slug": "ezlyn-mules",
@@ -413,26 +271,16 @@
     "salePrice": 52000,
     "imageUrl": "/catalog/melstore/ezlyn-mules.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Silver"
     ],
     "sizes": [
       "36",
       "37",
       "38",
-      "39",
-      "40",
-      "41",
-      "42"
+      "40"
     ],
-    "pageNumber": 5
+    "pageNumber": 5,
+    "stockSummary": "Stok ready: Silver (36, 37, 38, 40)."
   },
   {
     "slug": "florance-sandal",
@@ -442,26 +290,14 @@
     "salePrice": 12000,
     "imageUrl": "/catalog/melstore/florance-sandal.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Blue",
+      "Matcha"
     ],
     "sizes": [
-      "36",
-      "37",
-      "38",
-      "39",
-      "40",
-      "41",
-      "42"
+      "36"
     ],
-    "pageNumber": 5
+    "pageNumber": 5,
+    "stockSummary": "Stok ready: Blue (36) | Matcha (36)."
   },
   {
     "slug": "fora-flatshoes",
@@ -471,15 +307,9 @@
     "salePrice": 72000,
     "imageUrl": "/catalog/melstore/fora-flatshoes.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Camel",
+      "Hitam",
+      "Ivory"
     ],
     "sizes": [
       "36",
@@ -490,7 +320,8 @@
       "41",
       "42"
     ],
-    "pageNumber": 5
+    "pageNumber": 5,
+    "stockSummary": "Stok ready: Camel (36, 37, 38, 39, 40, 41, 42) | Hitam (36, 37, 38, 39, 40, 41) | Ivory (36, 37, 38, 41)."
   },
   {
     "slug": "fylo-mules",
@@ -500,26 +331,13 @@
     "salePrice": 12000,
     "imageUrl": "/catalog/melstore/fylo-mules.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Mocca"
     ],
     "sizes": [
-      "36",
-      "37",
-      "38",
-      "39",
-      "40",
-      "41",
-      "42"
+      "36"
     ],
-    "pageNumber": 5
+    "pageNumber": 5,
+    "stockSummary": "Stok ready: Mocca (36)."
   },
   {
     "slug": "gienka-loafers",
@@ -529,26 +347,16 @@
     "salePrice": 72000,
     "imageUrl": "/catalog/melstore/gienka-loafers.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Hitam"
     ],
     "sizes": [
       "36",
       "37",
       "38",
-      "39",
-      "40",
-      "41",
-      "42"
+      "41"
     ],
-    "pageNumber": 6
+    "pageNumber": 6,
+    "stockSummary": "Stok ready: Hitam (36, 37, 38, 41)."
   },
   {
     "slug": "gisella-sandal",
@@ -558,26 +366,18 @@
     "salePrice": 52000,
     "imageUrl": "/catalog/melstore/gisella-sandal.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
       "Cream",
-      "Ivory",
-      "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Hitam"
     ],
     "sizes": [
-      "36",
-      "37",
       "38",
       "39",
       "40",
       "41",
       "42"
     ],
-    "pageNumber": 6
+    "pageNumber": 6,
+    "stockSummary": "Stok ready: Cream (38, 39, 40, 41, 42) | Hitam (39, 40, 41, 42)."
   },
   {
     "slug": "gisella-sandal-kids",
@@ -587,30 +387,16 @@
     "salePrice": 52000,
     "imageUrl": "/catalog/melstore/gisella-sandal-kids.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
       "Cream",
-      "Ivory",
-      "Black",
-      "Pink",
-      "Maroon"
+      "Hitam"
     ],
     "sizes": [
-      "22",
-      "23",
       "24",
-      "25",
       "26",
-      "27",
-      "28",
-      "29",
-      "30",
-      "31",
-      "32",
-      "33",
-      "34",
-      "35"
+      "28"
     ],
-    "pageNumber": 6
+    "pageNumber": 6,
+    "stockSummary": "Stok ready: Cream (24) | Hitam (24, 26, 28)."
   },
   {
     "slug": "givana-mules",
@@ -620,26 +406,16 @@
     "salePrice": 42000,
     "imageUrl": "/catalog/melstore/givana-mules.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Camel",
+      "Hitam",
+      "Mocca"
     ],
     "sizes": [
       "36",
-      "37",
-      "38",
-      "39",
-      "40",
-      "41",
-      "42"
+      "41"
     ],
-    "pageNumber": 6
+    "pageNumber": 6,
+    "stockSummary": "Stok ready: Camel (36) | Hitam (36) | Mocca (36, 41)."
   },
   {
     "slug": "haura-sandal",
@@ -649,26 +425,15 @@
     "salePrice": 32000,
     "imageUrl": "/catalog/melstore/haura-sandal.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Mint",
+      "Putih"
     ],
     "sizes": [
       "36",
-      "37",
-      "38",
-      "39",
-      "40",
-      "41",
-      "42"
+      "37"
     ],
-    "pageNumber": 6
+    "pageNumber": 6,
+    "stockSummary": "Stok ready: Mint (36, 37) | Putih (36)."
   },
   {
     "slug": "hebby-mules",
@@ -678,26 +443,20 @@
     "salePrice": 82000,
     "imageUrl": "/catalog/melstore/hebby-mules.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
+      "Camel",
       "Cream",
-      "Ivory",
-      "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Hitam"
     ],
     "sizes": [
       "36",
-      "37",
       "38",
       "39",
       "40",
       "41",
       "42"
     ],
-    "pageNumber": 6
+    "pageNumber": 6,
+    "stockSummary": "Stok ready: Camel (36, 38, 39, 40, 41, 42) | Cream (40, 41, 42) | Hitam (36, 38, 39, 40, 41, 42)."
   },
   {
     "slug": "keira-flatshoes",
@@ -707,26 +466,17 @@
     "salePrice": 52000,
     "imageUrl": "/catalog/melstore/keira-flatshoes.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
       "Ivory",
-      "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Mocca"
     ],
     "sizes": [
       "36",
       "37",
-      "38",
       "39",
-      "40",
-      "41",
-      "42"
+      "41"
     ],
-    "pageNumber": 7
+    "pageNumber": 7,
+    "stockSummary": "Stok ready: Ivory (36, 37, 39, 41) | Mocca (36)."
   },
   {
     "slug": "kaylee-mules",
@@ -736,15 +486,9 @@
     "salePrice": 52000,
     "imageUrl": "/catalog/melstore/kaylee-mules.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
+      "Hitam",
       "Ivory",
-      "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Mocca"
     ],
     "sizes": [
       "36",
@@ -752,10 +496,10 @@
       "38",
       "39",
       "40",
-      "41",
-      "42"
+      "41"
     ],
-    "pageNumber": 7
+    "pageNumber": 7,
+    "stockSummary": "Stok ready: Hitam (36, 37, 38, 39, 40, 41) | Ivory (36) | Mocca (36, 37, 38, 39, 41)."
   },
   {
     "slug": "jade-shoes",
@@ -765,26 +509,19 @@
     "salePrice": 52000,
     "imageUrl": "/catalog/melstore/jade-shoes.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Abu",
+      "Biru",
+      "Putih"
     ],
     "sizes": [
       "36",
       "37",
       "38",
       "39",
-      "40",
-      "41",
-      "42"
+      "40"
     ],
-    "pageNumber": 7
+    "pageNumber": 7,
+    "stockSummary": "Stok ready: Abu (36) | Biru (36, 37) | Putih (36, 37, 38, 39, 40)."
   },
   {
     "slug": "lavisa-mules",
@@ -794,26 +531,18 @@
     "salePrice": 32000,
     "imageUrl": "/catalog/melstore/lavisa-mules.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
       "Ivory",
+      "Light Blue",
       "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Matcha"
     ],
     "sizes": [
       "36",
       "37",
-      "38",
-      "39",
-      "40",
-      "41",
       "42"
     ],
-    "pageNumber": 7
+    "pageNumber": 7,
+    "stockSummary": "Stok ready: Ivory (36) | Light Blue (36, 37) | Maroon (36) | Matcha (36, 42)."
   },
   {
     "slug": "mischa-mules",
@@ -823,15 +552,10 @@
     "salePrice": 52000,
     "imageUrl": "/catalog/melstore/mischa-mules.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
+      "Gold",
+      "Hitam",
       "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Silver"
     ],
     "sizes": [
       "36",
@@ -842,7 +566,8 @@
       "41",
       "42"
     ],
-    "pageNumber": 7
+    "pageNumber": 7,
+    "stockSummary": "Stok ready: Gold (36, 37, 38, 39, 41, 42) | Hitam (36, 37, 38, 39, 40, 41) | Maroon (36, 37, 38, 39) | Silver (36)."
   },
   {
     "slug": "nara-sandal",
@@ -852,26 +577,17 @@
     "salePrice": 72000,
     "imageUrl": "/catalog/melstore/nara-sandal.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
       "Cream",
-      "Ivory",
-      "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Hitam"
     ],
     "sizes": [
       "36",
-      "37",
       "38",
       "39",
-      "40",
-      "41",
-      "42"
+      "40"
     ],
-    "pageNumber": 7
+    "pageNumber": 7,
+    "stockSummary": "Stok ready: Cream (36, 38, 39) | Hitam (40)."
   },
   {
     "slug": "nior-mules",
@@ -881,26 +597,13 @@
     "salePrice": 12000,
     "imageUrl": "/catalog/melstore/nior-mules.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Hitam"
     ],
     "sizes": [
-      "36",
-      "37",
-      "38",
-      "39",
-      "40",
-      "41",
-      "42"
+      "36"
     ],
-    "pageNumber": 8
+    "pageNumber": 8,
+    "stockSummary": "Stok ready: Hitam (36)."
   },
   {
     "slug": "noira-heels",
@@ -910,26 +613,19 @@
     "salePrice": 92000,
     "imageUrl": "/catalog/melstore/noira-heels.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Camel",
+      "Hitam"
     ],
     "sizes": [
       "36",
-      "37",
       "38",
       "39",
       "40",
       "41",
       "42"
     ],
-    "pageNumber": 8
+    "pageNumber": 8,
+    "stockSummary": "Stok ready: Camel (36, 38, 39, 40, 41, 42) | Hitam (36, 39, 40, 41, 42)."
   },
   {
     "slug": "peony-shoes",
@@ -939,26 +635,14 @@
     "salePrice": 12000,
     "imageUrl": "/catalog/melstore/peony-shoes.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Blue",
+      "Putih"
     ],
     "sizes": [
-      "36",
-      "37",
-      "38",
-      "39",
-      "40",
-      "41",
-      "42"
+      "36"
     ],
-    "pageNumber": 8
+    "pageNumber": 8,
+    "stockSummary": "Stok ready: Blue (36) | Putih (36)."
   },
   {
     "slug": "pevita-sandal",
@@ -968,26 +652,17 @@
     "salePrice": 62000,
     "imageUrl": "/catalog/melstore/pevita-sandal.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Hitam",
+      "Matcha",
+      "Putih"
     ],
     "sizes": [
       "36",
-      "37",
       "38",
-      "39",
-      "40",
-      "41",
-      "42"
+      "39"
     ],
-    "pageNumber": 8
+    "pageNumber": 8,
+    "stockSummary": "Stok ready: Hitam (36) | Matcha (36) | Putih (36, 38, 39)."
   },
   {
     "slug": "quilla-heels",
@@ -997,26 +672,18 @@
     "salePrice": 72000,
     "imageUrl": "/catalog/melstore/quilla-heels.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Hitam",
+      "Ivory"
     ],
     "sizes": [
       "36",
-      "37",
       "38",
       "39",
       "40",
-      "41",
-      "42"
+      "41"
     ],
-    "pageNumber": 8
+    "pageNumber": 8,
+    "stockSummary": "Stok ready: Hitam (36, 38, 39, 40, 41) | Ivory (36)."
   },
   {
     "slug": "raisha-sandal",
@@ -1026,26 +693,17 @@
     "salePrice": 32000,
     "imageUrl": "/catalog/melstore/raisha-sandal.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Hitam"
     ],
     "sizes": [
       "36",
       "37",
       "38",
       "39",
-      "40",
-      "41",
-      "42"
+      "40"
     ],
-    "pageNumber": 8
+    "pageNumber": 8,
+    "stockSummary": "Stok ready: Hitam (36, 37, 38, 39, 40)."
   },
   {
     "slug": "rylee-heels",
@@ -1055,15 +713,9 @@
     "salePrice": 52000,
     "imageUrl": "/catalog/melstore/rylee-heels.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
+      "Blue",
       "Cream",
-      "Ivory",
-      "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Hitam"
     ],
     "sizes": [
       "36",
@@ -1071,10 +723,10 @@
       "38",
       "39",
       "40",
-      "41",
-      "42"
+      "41"
     ],
-    "pageNumber": 9
+    "pageNumber": 9,
+    "stockSummary": "Stok ready: Blue (41) | Cream (40, 41) | Hitam (36, 37, 38, 39, 40, 41)."
   },
   {
     "slug": "sesa-sandal",
@@ -1084,26 +736,22 @@
     "salePrice": 32000,
     "imageUrl": "/catalog/melstore/sesa-sandal.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
+      "Blue",
+      "Camel",
+      "Emerald",
+      "Hitam",
+      "Lavender",
       "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Matcha"
     ],
     "sizes": [
       "36",
       "37",
       "38",
-      "39",
-      "40",
-      "41",
-      "42"
+      "40"
     ],
-    "pageNumber": 9
+    "pageNumber": 9,
+    "stockSummary": "Stok ready: Blue (36) | Camel (36, 37) | Emerald (36, 37, 40) | Hitam (36) | Lavender (36, 37, 38) | Maroon (36, 37) | Matcha (36)."
   },
   {
     "slug": "shafia-flatshoes",
@@ -1113,26 +761,18 @@
     "salePrice": 32000,
     "imageUrl": "/catalog/melstore/shafia-flatshoes.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Broken White",
+      "Steel Blue"
     ],
     "sizes": [
       "36",
       "37",
       "38",
-      "39",
       "40",
-      "41",
-      "42"
+      "41"
     ],
-    "pageNumber": 9
+    "pageNumber": 9,
+    "stockSummary": "Stok ready: Broken White (36, 41) | Steel Blue (36, 37, 38, 40, 41)."
   },
   {
     "slug": "shasa-heels",
@@ -1142,15 +782,8 @@
     "salePrice": 42000,
     "imageUrl": "/catalog/melstore/shasa-heels.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Hitam",
+      "Silver"
     ],
     "sizes": [
       "36",
@@ -1161,7 +794,8 @@
       "41",
       "42"
     ],
-    "pageNumber": 9
+    "pageNumber": 9,
+    "stockSummary": "Stok ready: Hitam (39, 40, 41) | Silver (36, 37, 38, 39, 40, 41, 42)."
   },
   {
     "slug": "shiera-heels",
@@ -1171,26 +805,17 @@
     "salePrice": 72000,
     "imageUrl": "/catalog/melstore/shiera-heels.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Hitam",
+      "Ivory"
     ],
     "sizes": [
       "36",
-      "37",
-      "38",
-      "39",
       "40",
       "41",
       "42"
     ],
-    "pageNumber": 9
+    "pageNumber": 9,
+    "stockSummary": "Stok ready: Hitam (42) | Ivory (36, 40, 41, 42)."
   },
   {
     "slug": "sophia-flatshoes",
@@ -1200,15 +825,10 @@
     "salePrice": 52000,
     "imageUrl": "/catalog/melstore/sophia-flatshoes.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Maroon",
+      "Camel",
       "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Hitam",
+      "Lilac"
     ],
     "sizes": [
       "36",
@@ -1216,10 +836,10 @@
       "38",
       "39",
       "40",
-      "41",
-      "42"
+      "41"
     ],
-    "pageNumber": 9
+    "pageNumber": 9,
+    "stockSummary": "Stok ready: Camel (36, 38, 39, 40) | Choco (37, 40, 41) | Hitam (38, 39) | Lilac (36, 37, 38, 39, 40, 41)."
   },
   {
     "slug": "tiara-heels",
@@ -1229,26 +849,13 @@
     "salePrice": 52000,
     "imageUrl": "/catalog/melstore/tiara-heels.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Hitam"
     ],
     "sizes": [
-      "36",
-      "37",
-      "38",
-      "39",
-      "40",
-      "41",
-      "42"
+      "36"
     ],
-    "pageNumber": 10
+    "pageNumber": 10,
+    "stockSummary": "Stok ready: Hitam (36)."
   },
   {
     "slug": "vinsha-sandal",
@@ -1258,26 +865,15 @@
     "salePrice": 42000,
     "imageUrl": "/catalog/melstore/vinsha-sandal.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Matcha"
     ],
     "sizes": [
       "36",
       "37",
-      "38",
-      "39",
-      "40",
-      "41",
-      "42"
+      "38"
     ],
-    "pageNumber": 10
+    "pageNumber": 10,
+    "stockSummary": "Stok ready: Matcha (36, 37, 38)."
   },
   {
     "slug": "viory-heels",
@@ -1287,26 +883,13 @@
     "salePrice": 32000,
     "imageUrl": "/catalog/melstore/viory-heels.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Cream"
     ],
     "sizes": [
-      "36",
-      "37",
-      "38",
-      "39",
-      "40",
-      "41",
-      "42"
+      "36"
     ],
-    "pageNumber": 10
+    "pageNumber": 10,
+    "stockSummary": "Stok ready: Cream (36)."
   },
   {
     "slug": "zella-heels",
@@ -1316,26 +899,15 @@
     "salePrice": 42000,
     "imageUrl": "/catalog/melstore/zella-heels.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Hitam",
+      "Putih"
     ],
     "sizes": [
-      "36",
-      "37",
-      "38",
-      "39",
       "40",
-      "41",
-      "42"
+      "41"
     ],
-    "pageNumber": 10
+    "pageNumber": 10,
+    "stockSummary": "Stok ready: Hitam (40) | Putih (41)."
   },
   {
     "slug": "varisha-heels",
@@ -1345,26 +917,13 @@
     "salePrice": 52000,
     "imageUrl": "/catalog/melstore/varisha-heels.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Hitam"
     ],
     "sizes": [
-      "36",
-      "37",
-      "38",
-      "39",
-      "40",
-      "41",
-      "42"
+      "41"
     ],
-    "pageNumber": 10
+    "pageNumber": 10,
+    "stockSummary": "Stok ready: Hitam (41)."
   },
   {
     "slug": "zaleta-sandal",
@@ -1374,26 +933,16 @@
     "salePrice": 32000,
     "imageUrl": "/catalog/melstore/zaleta-sandal.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
       "Cream",
-      "Ivory",
-      "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Hitam"
     ],
     "sizes": [
       "36",
       "37",
-      "38",
-      "39",
-      "40",
-      "41",
-      "42"
+      "41"
     ],
-    "pageNumber": 11
+    "pageNumber": 11,
+    "stockSummary": "Stok ready: Cream (36, 37, 41) | Hitam (36)."
   },
   {
     "slug": "zaira-mules",
@@ -1403,26 +952,14 @@
     "salePrice": 12000,
     "imageUrl": "/catalog/melstore/zaira-mules.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Hitam",
+      "Mocca"
     ],
     "sizes": [
-      "36",
-      "37",
-      "38",
-      "39",
-      "40",
-      "41",
-      "42"
+      "36"
     ],
-    "pageNumber": 11
+    "pageNumber": 11,
+    "stockSummary": "Stok ready: Hitam (36) | Mocca (36)."
   },
   {
     "slug": "zalina-sandal",
@@ -1432,26 +969,15 @@
     "salePrice": 42000,
     "imageUrl": "/catalog/melstore/zalina-sandal.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Mauve"
     ],
     "sizes": [
-      "36",
-      "37",
       "38",
       "39",
-      "40",
-      "41",
-      "42"
+      "40"
     ],
-    "pageNumber": 11
+    "pageNumber": 11,
+    "stockSummary": "Stok ready: Mauve (38, 39, 40)."
   },
   {
     "slug": "zee-loafers",
@@ -1461,26 +987,18 @@
     "salePrice": 152000,
     "imageUrl": "/catalog/melstore/zee-loafers.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Maroon",
-      "Choco",
-      "Silver",
-      "Sage / Mint",
-      "Blue"
+      "Brown",
+      "Hitam"
     ],
     "sizes": [
       "36",
       "37",
       "38",
       "39",
-      "40",
-      "41",
-      "42"
+      "40"
     ],
-    "pageNumber": 11
+    "pageNumber": 11,
+    "stockSummary": "Stok ready: Brown (36, 37, 38, 39) | Hitam (36, 37, 38, 39, 40)."
   },
   {
     "slug": "brynna-bag",
@@ -1490,18 +1008,13 @@
     "salePrice": 82000,
     "imageUrl": "/catalog/melstore/brynna-bag.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Choco",
-      "Maroon",
       "Silver"
     ],
     "sizes": [
       "All Size"
     ],
-    "pageNumber": 13
+    "pageNumber": 13,
+    "stockSummary": "Stok ready: Silver (All Size)."
   },
   {
     "slug": "carine-bag",
@@ -1511,18 +1024,13 @@
     "salePrice": 82000,
     "imageUrl": "/catalog/melstore/carine-bag.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Choco",
-      "Maroon",
-      "Silver"
+      "Caramel"
     ],
     "sizes": [
       "All Size"
     ],
-    "pageNumber": 13
+    "pageNumber": 13,
+    "stockSummary": "Stok ready: Caramel (All Size)."
   },
   {
     "slug": "cora-bag",
@@ -1532,18 +1040,14 @@
     "salePrice": 42000,
     "imageUrl": "/catalog/melstore/cora-bag.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Choco",
-      "Maroon",
-      "Silver"
+      "Lilac",
+      "Nude"
     ],
     "sizes": [
       "All Size"
     ],
-    "pageNumber": 13
+    "pageNumber": 13,
+    "stockSummary": "Stok ready: Lilac (All Size) | Nude (All Size)."
   },
   {
     "slug": "dwyne-bag",
@@ -1553,18 +1057,13 @@
     "salePrice": 82000,
     "imageUrl": "/catalog/melstore/dwyne-bag.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Choco",
-      "Maroon",
-      "Silver"
+      "Mocca"
     ],
     "sizes": [
       "All Size"
     ],
-    "pageNumber": 13
+    "pageNumber": 13,
+    "stockSummary": "Stok ready: Mocca (All Size)."
   },
   {
     "slug": "ezra-bag",
@@ -1574,18 +1073,14 @@
     "salePrice": 92000,
     "imageUrl": "/catalog/melstore/ezra-bag.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Choco",
-      "Maroon",
-      "Silver"
+      "Biru",
+      "Mocca"
     ],
     "sizes": [
       "All Size"
     ],
-    "pageNumber": 13
+    "pageNumber": 13,
+    "stockSummary": "Stok ready: Biru (All Size) | Mocca (All Size)."
   },
   {
     "slug": "fanny-bag",
@@ -1595,18 +1090,13 @@
     "salePrice": 52000,
     "imageUrl": "/catalog/melstore/fanny-bag.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Choco",
-      "Maroon",
-      "Silver"
+      "Tan"
     ],
     "sizes": [
       "All Size"
     ],
-    "pageNumber": 13
+    "pageNumber": 13,
+    "stockSummary": "Stok ready: Tan (All Size)."
   },
   {
     "slug": "keina-bag",
@@ -1616,18 +1106,14 @@
     "salePrice": 72000,
     "imageUrl": "/catalog/melstore/keina-bag.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Choco",
-      "Maroon",
-      "Silver"
+      "Broken White",
+      "Hitam"
     ],
     "sizes": [
       "All Size"
     ],
-    "pageNumber": 14
+    "pageNumber": 14,
+    "stockSummary": "Stok ready: Broken White (All Size) | Hitam (All Size)."
   },
   {
     "slug": "maysa-bag",
@@ -1637,18 +1123,14 @@
     "salePrice": 82000,
     "imageUrl": "/catalog/melstore/maysa-bag.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
       "Choco",
-      "Maroon",
-      "Silver"
+      "Hitam"
     ],
     "sizes": [
       "All Size"
     ],
-    "pageNumber": 14
+    "pageNumber": 14,
+    "stockSummary": "Stok ready: Choco (All Size) | Hitam (All Size)."
   },
   {
     "slug": "raellyn-bag",
@@ -1658,18 +1140,13 @@
     "salePrice": 92000,
     "imageUrl": "/catalog/melstore/raellyn-bag.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Choco",
-      "Maroon",
-      "Silver"
+      "Hitam"
     ],
     "sizes": [
       "All Size"
     ],
-    "pageNumber": 14
+    "pageNumber": 14,
+    "stockSummary": "Stok ready: Hitam (All Size)."
   },
   {
     "slug": "sheiny-bag",
@@ -1679,18 +1156,17 @@
     "salePrice": 62000,
     "imageUrl": "/catalog/melstore/sheiny-bag.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Choco",
-      "Maroon",
-      "Silver"
+      "Lilac",
+      "Mint",
+      "Mocca",
+      "Nude",
+      "Putih"
     ],
     "sizes": [
       "All Size"
     ],
-    "pageNumber": 14
+    "pageNumber": 14,
+    "stockSummary": "Stok ready: Lilac (All Size) | Mint (All Size) | Mocca (All Size) | Nude (All Size) | Putih (All Size)."
   },
   {
     "slug": "valetha-bag",
@@ -1700,18 +1176,14 @@
     "salePrice": 92000,
     "imageUrl": "/catalog/melstore/valetha-bag.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Choco",
-      "Maroon",
-      "Silver"
+      "Brown",
+      "Hitam"
     ],
     "sizes": [
       "All Size"
     ],
-    "pageNumber": 14
+    "pageNumber": 14,
+    "stockSummary": "Stok ready: Brown (All Size) | Hitam (All Size)."
   },
   {
     "slug": "vica-bag",
@@ -1721,18 +1193,14 @@
     "salePrice": 72000,
     "imageUrl": "/catalog/melstore/vica-bag.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Choco",
-      "Maroon",
-      "Silver"
+      "Mocca",
+      "Putih"
     ],
     "sizes": [
       "All Size"
     ],
-    "pageNumber": 14
+    "pageNumber": 14,
+    "stockSummary": "Stok ready: Mocca (All Size) | Putih (All Size)."
   },
   {
     "slug": "viny-bag",
@@ -1742,18 +1210,13 @@
     "salePrice": 22000,
     "imageUrl": "/catalog/melstore/viny-bag.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Choco",
-      "Maroon",
-      "Silver"
+      "Emerald"
     ],
     "sizes": [
       "All Size"
     ],
-    "pageNumber": 15
+    "pageNumber": 15,
+    "stockSummary": "Stok ready: Emerald (All Size)."
   },
   {
     "slug": "weeny-bag",
@@ -1763,18 +1226,13 @@
     "salePrice": 92000,
     "imageUrl": "/catalog/melstore/weeny-bag.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Choco",
-      "Maroon",
       "Silver"
     ],
     "sizes": [
       "All Size"
     ],
-    "pageNumber": 15
+    "pageNumber": 15,
+    "stockSummary": "Stok ready: Silver (All Size)."
   },
   {
     "slug": "zeenat-bag",
@@ -1784,18 +1242,15 @@
     "salePrice": 92000,
     "imageUrl": "/catalog/melstore/zeenat-bag.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
       "Cream",
-      "Ivory",
-      "Choco",
-      "Maroon",
-      "Silver"
+      "Hitam",
+      "Tan"
     ],
     "sizes": [
       "All Size"
     ],
-    "pageNumber": 15
+    "pageNumber": 15,
+    "stockSummary": "Stok ready: Cream (All Size) | Hitam (All Size) | Tan (All Size)."
   },
   {
     "slug": "zenaya-bag",
@@ -1805,17 +1260,13 @@
     "salePrice": 52000,
     "imageUrl": "/catalog/melstore/zenaya-bag.jpg",
     "variants": [
-      "Sesuai Foto / Tulis Warna",
-      "Black",
-      "Cream",
-      "Ivory",
-      "Choco",
-      "Maroon",
-      "Silver"
+      "Mocca",
+      "Putih"
     ],
     "sizes": [
       "All Size"
     ],
-    "pageNumber": 15
+    "pageNumber": 15,
+    "stockSummary": "Stok ready: Mocca (All Size) | Putih (All Size)."
   }
 ]

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { isAdminAuthenticated } from '../../../../../lib/admin-auth';
+import { buildBookingWaMessage } from '../../../../../lib/market-types';
 import { formatRupiah } from '../../../../../lib/orders-parser';
 import { createSupabaseAdminClient } from '../../../../../lib/supabase/server';
 import { dispatchWaMessage } from '../../../../../lib/wa-dispatch';
@@ -182,44 +183,17 @@ export async function PATCH(
         const itemsSorted = Array.isArray(updated.items)
           ? [...updated.items].sort((x, y) => x.id - y.id)
           : [];
-        const lines: string[] = [
-          `Halo Kak *${updated.customer_name}*,`,
-          nextStatus === 'rejected_empty'
-            ? `Maaf Kak, pesanan *${updated.booking_code}* sedang *KOSONG / HABIS* semua.`
-            : `Pesanan *${updated.booking_code}* di *Jastipbun* sudah dikonfirmasi stoknya & siap checkout bayar:`,
-          '',
-        ];
-        itemsSorted.forEach((it, idx) => {
-          const spec = [it.variant, it.size].filter(Boolean).join(' / ');
-          if (it.availability === 'empty') {
-            lines.push(`${idx + 1}. ${it.product_name} (${spec}) -> *KOSONG*`);
-          } else {
-            const sub = (Number(it.unit_price) + Number(it.fee_per_item)) * Number(it.qty_confirmed);
-            lines.push(
-              `${idx + 1}. ${it.product_name}${spec ? ` (${spec})` : ''} ${it.qty_confirmed}x -> *Tersedia* (${formatRupiah(sub)})`
-            );
-          }
+        const msgText = buildBookingWaMessage({
+          bookingCode: updated.booking_code,
+          customerName: updated.customer_name,
+          items: itemsSorted,
+          shippingFee,
+          adminNote,
         });
-        if (nextStatus !== 'rejected_empty') {
-          lines.push('');
-          if (shippingFee > 0) {
-            lines.push(`Ongkir : ${formatRupiah(shippingFee)}`);
-          }
-          lines.push(
-            `*Total Bayar${shippingFee === 0 ? ' (Diluar Ongkir)' : ''} : ${formatRupiah(totalPayable)}*`
-          );
-          lines.push('');
-          lines.push(
-            'Silakan buka menu *Pesanan Saya* di https://jastipbun-catalog.vercel.app/akun untuk memilih QRIS / Transfer dan upload bukti bayar.'
-          );
-        }
-        if (adminNote) {
-          lines.push(`Catatan Admin: ${adminNote}`);
-        }
         await dispatchWaMessage({
           customerName: updated.customer_name,
           phone: updated.customer_phone,
-          text: lines.join('\n'),
+          text: msgText,
         });
         waSent = true;
       } catch (err: unknown) {

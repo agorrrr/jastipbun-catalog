@@ -195,7 +195,9 @@ export async function POST(req: Request) {
         slug: p.slug,
         name: p.name,
         category: p.category,
-        description: `Melstore ${p.category} - End Year Sale 2026 (Halaman ${p.pageNumber}). Fee jastip flat Rp 15.000/item.`,
+        description: `${
+          'stockSummary' in p && p.stockSummary ? `${p.stockSummary} ` : ''
+        }Melstore ${p.category} - End Year Sale 2026 (Halaman ${p.pageNumber}). Fee jastip flat Rp 15.000/item.`,
         original_price: p.originalPrice,
         sale_price: p.salePrice,
         fee_per_item: 15000,

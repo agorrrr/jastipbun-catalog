@@ -2,15 +2,17 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { compressImageFile } from '../lib/image-client';
-import { formatRupiah } from '../lib/orders-parser';
+import { formatRupiah, normalizePhone } from '../lib/orders-parser';
 import {
   BOOKING_STATUS_META,
+  buildBookingWaMessage,
   type BankAccount,
   type Booking,
   type BookingStatus,
   type ItemAvailability,
   type StoreSettings,
 } from '../lib/market-types';
+import WaConnectBox from './WaConnectBox';
 
 type AdminFilter =
   | 'all'
@@ -51,6 +53,12 @@ export default function AdminMarketBookings() {
   const [clearQrisFlag, setClearQrisFlag] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
   const qrisFileRef = useRef<HTMLInputElement>(null);
+
+  // WA Preview / Send modal state
+  const [waModalBooking, setWaModalBooking] = useState<Booking | null>(null);
+  const [waModalText, setWaModalText] = useState('');
+  const [waModalNotice, setWaModalNotice] = useState('');
+  const [waSendingDirect, setWaSendingDirect] = useState(false);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -156,7 +164,43 @@ export default function AdminMarketBookings() {
     }
   }
 
-  async function handleConfirmBooking(booking: Booking, notifyWa: boolean) {
+  function buildDraftWaText(booking: Booking): string {
+    const draft = getDraft(booking);
+    const items = (booking.items || []).map((it) => {
+      const st = draft.items[it.id] || {
+        availability: it.availability === 'empty' ? 'empty' : 'available',
+        qty_confirmed: it.qty_confirmed,
+      };
+      return {
+        product_name: it.product_name,
+        variant: it.variant,
+        size: it.size,
+        qty_requested: it.qty_requested,
+        qty_confirmed: st.availability === 'empty' ? 0 : st.qty_confirmed,
+        unit_price: it.unit_price,
+        fee_per_item: it.fee_per_item,
+        availability: st.availability,
+      };
+    });
+    return buildBookingWaMessage({
+      bookingCode: booking.booking_code,
+      customerName: booking.customer_name,
+      items,
+      shippingFee: draft.shippingFee,
+      adminNote: draft.adminNote,
+    });
+  }
+
+  function openWaModal(booking: Booking, notice = '') {
+    setWaModalBooking(booking);
+    setWaModalText(buildDraftWaText(booking));
+    setWaModalNotice(notice);
+  }
+
+  async function saveBookingConfirm(
+    booking: Booking,
+    notifyWa: boolean
+  ): Promise<{ ok: boolean; booking?: Booking; waSent?: boolean; waError?: string }> {
     const draft = getDraft(booking);
     setBusyId(booking.id);
     try {
@@ -180,7 +224,7 @@ export default function AdminMarketBookings() {
       const data = await res.json();
       if (!res.ok) {
         alert(data.error || 'Gagal menyimpan konfirmasi booking.');
-        return;
+        return { ok: false };
       }
       setDrafts((prev) => {
         const next = { ...prev };
@@ -188,15 +232,87 @@ export default function AdminMarketBookings() {
         return next;
       });
       await loadAll();
-      if (notifyWa) {
-        alert(
-          data.waSent
-            ? `Booking ${booking.booking_code} disetujui & info tagihan dikirim ke WA customer.`
-            : `Booking ${booking.booking_code} disetujui, namun WA gagal: ${data.waError || 'belum tersambung'}`
-        );
-      }
+      return {
+        ok: true,
+        booking: data.booking,
+        waSent: Boolean(data.waSent),
+        waError: data.waError || '',
+      };
     } finally {
       setBusyId(null);
+    }
+  }
+
+  async function handleConfirmBooking(booking: Booking, notifyWa: boolean) {
+    const res = await saveBookingConfirm(booking, notifyWa);
+    if (!res.ok) return;
+    if (notifyWa) {
+      if (res.waSent) {
+        alert(
+          `Booking ${booking.booking_code} tersimpan & rincian barang ada/kosong berhasil dikirim ke WA customer.`
+        );
+      } else {
+        openWaModal(
+          res.booking || booking,
+          `Status booking sudah tersimpan, tetapi WA otomatis gagal (${
+            res.waError || 'belum terhubung'
+          }). Kamu bisa Scan QR di atas atau langsung klik "Buka WA Web (wa.me)" di bawah.`
+        );
+      }
+    }
+  }
+
+  async function handleModalSendWaWeb() {
+    if (!waModalBooking) return;
+    const phone = normalizePhone(waModalBooking.customer_phone || '');
+    if (!phone) {
+      alert('Nomor WhatsApp customer tidak valid.');
+      return;
+    }
+    setWaSendingDirect(true);
+    try {
+      const saved = await saveBookingConfirm(waModalBooking, false);
+      if (!saved.ok) return;
+      const url = `https://wa.me/${phone}?text=${encodeURIComponent(waModalText)}`;
+      window.open(url, '_blank', 'noopener,noreferrer');
+      setWaModalBooking(null);
+    } finally {
+      setWaSendingDirect(false);
+    }
+  }
+
+  async function handleModalSendBaileys() {
+    if (!waModalBooking) return;
+    setWaSendingDirect(true);
+    setWaModalNotice('');
+    try {
+      const saved = await saveBookingConfirm(waModalBooking, false);
+      if (!saved.ok) return;
+      const res = await fetch('/api/wa', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'send_custom',
+          payload: {
+            customerName: waModalBooking.customer_name,
+            phone: waModalBooking.customer_phone,
+            text: waModalText,
+          },
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setWaModalNotice(
+          `Gagal kirim via Baileys (${
+            data.error || 'belum terhubung'
+          }). Scan QR di kotak Koneksi WA atau pakai tombol "Buka WA Web (wa.me)".`
+        );
+        return;
+      }
+      setWaModalBooking(null);
+      alert(`Pesan WA berhasil dikirim ke ${waModalBooking.customer_name} (${data.phone}).`);
+    } finally {
+      setWaSendingDirect(false);
     }
   }
 
@@ -282,7 +398,7 @@ export default function AdminMarketBookings() {
             Approval Booking &amp; Verifikasi Pembayaran
           </h2>
           <p className="text-xs text-espresso-700/70">
-            Konfirmasi barang <strong>Tersedia / Kosong</strong> dulu agar customer bisa lanjut checkout via QRIS atau Transfer.
+            Tandai barang <strong>Tersedia</strong> / <strong>Kosong</strong> per item lalu kirim rinciannya ke WA pemesan.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -300,6 +416,9 @@ export default function AdminMarketBookings() {
           </button>
         </div>
       </div>
+
+      {/* Live WhatsApp QR & Connection Status */}
+      <WaConnectBox />
 
       {/* Collapsible Payment Settings (QRIS + Bank Accounts + Flat Fee) */}
       {showPaySettings && (
@@ -820,6 +939,14 @@ export default function AdminMarketBookings() {
 
                   <div className="flex flex-wrap gap-2">
                     <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => openWaModal(booking)}
+                      className="px-3 py-2 bg-cream-100 hover:bg-cream-200 border border-cream-300 text-espresso-900 text-xs font-bold rounded-lg transition"
+                    >
+                      Preview &amp; Kirim WA Web
+                    </button>
+                    <button
                       disabled={isBusy}
                       onClick={() => handleConfirmBooking(booking, false)}
                       className="px-3.5 py-2 bg-rosebrand-500 hover:bg-rosebrand-600 disabled:opacity-40 text-white text-xs font-bold rounded-lg transition"
@@ -827,7 +954,7 @@ export default function AdminMarketBookings() {
                       {isBusy
                         ? 'Menyimpan...'
                         : booking.status === 'pending_confirmation'
-                        ? 'Setujui & Buka Pembayaran'
+                        ? 'Simpan Status'
                         : 'Update Stok & Total'}
                     </button>
                     <button
@@ -835,13 +962,92 @@ export default function AdminMarketBookings() {
                       onClick={() => handleConfirmBooking(booking, true)}
                       className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-xs font-bold rounded-lg transition"
                     >
-                      Setujui &amp; Kirim Info WA
+                      Simpan &amp; Kirim WA Otomatis
                     </button>
                   </div>
                 </div>
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Preview & Send WA Modal */}
+      {waModalBooking && (
+        <div
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
+          onClick={() => setWaModalBooking(null)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-cream-200 max-w-lg w-full p-5 sm:p-6 shadow-2xl space-y-4 my-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-2 border-b border-cream-200 pb-3">
+              <div>
+                <h3 className="text-base font-extrabold text-espresso-900">
+                  Kirim Info Ketersediaan Barang via WA
+                </h3>
+                <p className="text-xs text-espresso-700/70">
+                  Ke: <strong>{waModalBooking.customer_name}</strong> ({waModalBooking.customer_phone}) •{' '}
+                  <span className="font-mono">{waModalBooking.booking_code}</span>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setWaModalBooking(null)}
+                className="text-xs font-bold text-espresso-700 hover:text-espresso-900 px-2 py-1"
+              >
+                Tutup
+              </button>
+            </div>
+
+            {waModalNotice && (
+              <div className="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3 text-xs">
+                {waModalNotice}
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <label className="block text-[11px] font-bold uppercase text-espresso-700/70">
+                Isi Pesan WhatsApp (memuat daftar barang yang ADA &amp; yang KOSONG — bisa diedit):
+              </label>
+              <textarea
+                rows={12}
+                value={waModalText}
+                onChange={(e) => setWaModalText(e.target.value)}
+                className="w-full text-xs font-mono border border-cream-300 rounded-xl p-3 bg-cream-50/40 focus:outline-none focus:ring-2 focus:ring-rosebrand-500"
+              />
+            </div>
+
+            <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-cream-200">
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(waModalText);
+                  alert('Pesan WA berhasil disalin!');
+                }}
+                className="px-3 py-2 bg-cream-100 hover:bg-cream-200 text-espresso-800 text-xs font-bold rounded-lg border border-cream-300 transition"
+              >
+                Copy Pesan
+              </button>
+              <button
+                type="button"
+                disabled={waSendingDirect}
+                onClick={handleModalSendBaileys}
+                className="px-3.5 py-2 bg-espresso-800 hover:bg-espresso-900 disabled:opacity-50 text-white text-xs font-bold rounded-lg transition"
+              >
+                {waSendingDirect ? 'Memproses...' : 'Kirim Otomatis (Baileys)'}
+              </button>
+              <button
+                type="button"
+                disabled={waSendingDirect}
+                onClick={handleModalSendWaWeb}
+                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold rounded-lg transition"
+              >
+                Simpan Status &amp; Buka WA Web (wa.me)
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

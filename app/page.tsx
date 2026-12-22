@@ -8,6 +8,7 @@ import { formatRupiah } from './lib/orders-parser';
 import {
   calcCartSummary,
   discountPercent,
+  parseStockReadyMap,
   type CartItem,
   type CustomerProfile,
   type MarketEvent,
@@ -152,8 +153,18 @@ export default function MarketplacePage() {
     setActiveProduct(product);
     const vList = Array.isArray(product.variants) ? product.variants : [];
     const sList = Array.isArray(product.sizes) ? product.sizes : [];
-    setPickedVariant(vList[0] || '');
-    setPickedSize(sList[0] || '');
+    const firstVariant = vList[0] || '';
+    const stockMap = parseStockReadyMap(product.description || '');
+    const allowedForFirst = firstVariant
+      ? stockMap.get(firstVariant.toLowerCase())
+      : undefined;
+    const validSizes =
+      allowedForFirst && allowedForFirst.length > 0
+        ? sList.filter((sz) => allowedForFirst.includes(sz))
+        : sList;
+
+    setPickedVariant(firstVariant);
+    setPickedSize(validSizes[0] || sList[0] || '');
     setItemNote('');
     setPickedQty(1);
   }
@@ -640,53 +651,90 @@ export default function MarketplacePage() {
 
                   {/* Variant Selector */}
                   {Array.isArray(activeProduct.variants) &&
-                    activeProduct.variants.length > 0 && (
-                      <div className="space-y-1.5">
-                        <label className="block text-[11px] font-bold uppercase text-espresso-800">
-                          Pilih Varian / Warna
-                        </label>
-                        <div className="flex flex-wrap gap-1.5">
-                          {activeProduct.variants.map((v) => (
-                            <button
-                              key={v}
-                              type="button"
-                              onClick={() => setPickedVariant(v)}
-                              className={`text-xs px-2.5 py-1 rounded-lg border font-medium transition ${
-                                pickedVariant === v
-                                  ? 'bg-rosebrand-500 text-white border-rosebrand-500'
-                                  : 'bg-cream-50 text-espresso-800 border-cream-300 hover:bg-cream-100'
-                              }`}
-                            >
-                              {v}
-                            </button>
-                          ))}
+                    activeProduct.variants.length > 0 && (() => {
+                      const stockMap = parseStockReadyMap(activeProduct.description || '');
+                      return (
+                        <div className="space-y-1.5">
+                          <label className="block text-[11px] font-bold uppercase text-espresso-800">
+                            Pilih Varian / Warna
+                          </label>
+                          <div className="flex flex-wrap gap-1.5">
+                            {activeProduct.variants.map((v) => (
+                              <button
+                                key={v}
+                                type="button"
+                                onClick={() => {
+                                  setPickedVariant(v);
+                                  const allowed = stockMap.get(v.toLowerCase());
+                                  if (allowed && allowed.length > 0) {
+                                    const sList = Array.isArray(activeProduct.sizes)
+                                      ? activeProduct.sizes
+                                      : [];
+                                    const valid = sList.filter((sz) => allowed.includes(sz));
+                                    if (valid.length > 0 && !valid.includes(pickedSize)) {
+                                      setPickedSize(valid[0]);
+                                    }
+                                  }
+                                }}
+                                className={`text-xs px-2.5 py-1 rounded-lg border font-medium transition ${
+                                  pickedVariant === v
+                                    ? 'bg-rosebrand-500 text-white border-rosebrand-500'
+                                    : 'bg-cream-50 text-espresso-800 border-cream-300 hover:bg-cream-100'
+                                }`}
+                              >
+                                {v}
+                              </button>
+                            ))}
+                          </div>
                         </div>
-                      </div>
-                    )}
+                      );
+                    })()}
 
                   {/* Size Selector */}
-                  {Array.isArray(activeProduct.sizes) && activeProduct.sizes.length > 0 && (
-                    <div className="space-y-1.5">
-                      <label className="block text-[11px] font-bold uppercase text-espresso-800">
-                        Pilih Ukuran
-                      </label>
-                      <div className="flex flex-wrap gap-1.5">
-                        {activeProduct.sizes.map((sz) => (
-                          <button
-                            key={sz}
-                            type="button"
-                            onClick={() => setPickedSize(sz)}
-                            className={`text-xs min-w-[38px] px-2.5 py-1 rounded-lg border font-semibold transition ${
-                              pickedSize === sz
-                                ? 'bg-espresso-900 text-white border-espresso-900'
-                                : 'bg-cream-50 text-espresso-800 border-cream-300 hover:bg-cream-100'
-                            }`}
-                          >
-                            {sz}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
+                  {Array.isArray(activeProduct.sizes) &&
+                    activeProduct.sizes.length > 0 && (() => {
+                      const stockMap = parseStockReadyMap(activeProduct.description || '');
+                      const allowed = pickedVariant
+                        ? stockMap.get(pickedVariant.toLowerCase())
+                        : undefined;
+                      const enforceColorSizes = Boolean(allowed && allowed.length > 0);
+
+                      return (
+                        <div className="space-y-1.5">
+                          <label className="block text-[11px] font-bold uppercase text-espresso-800">
+                            Pilih Ukuran
+                          </label>
+                          <div className="flex flex-wrap gap-1.5">
+                            {activeProduct.sizes.map((sz) => {
+                              const ok = !enforceColorSizes || allowed!.includes(sz);
+                              return (
+                                <button
+                                  key={sz}
+                                  type="button"
+                                  disabled={!ok}
+                                  title={ok ? `Pilih ukuran ${sz}` : `Ukuran ${sz} kosong untuk warna ${pickedVariant}`}
+                                  onClick={() => ok && setPickedSize(sz)}
+                                  className={`text-xs min-w-[38px] px-2.5 py-1 rounded-lg border font-semibold transition ${
+                                    !ok
+                                      ? 'bg-cream-100 text-espresso-700/35 border-cream-200 line-through cursor-not-allowed'
+                                      : pickedSize === sz
+                                      ? 'bg-espresso-900 text-white border-espresso-900'
+                                      : 'bg-cream-50 text-espresso-800 border-cream-300 hover:bg-cream-100'
+                                  }`}
+                                >
+                                  {sz}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })()}
+
+                  {activeProduct.description && (
+                    <p className="text-[11px] text-espresso-700/75 leading-relaxed bg-cream-50 border border-cream-200 rounded-lg px-2.5 py-2">
+                      {activeProduct.description}
+                    </p>
                   )}
 
                   {/* Qty & Optional Note */}

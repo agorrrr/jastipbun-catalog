@@ -38,8 +38,8 @@ function readEnvOrLocal(key: string): string {
 function getSecretSeed(): string {
   return (
     readEnvOrLocal('WA_AUTH_SECRET') ||
-    readEnvOrLocal('BLOB_READ_WRITE_TOKEN') ||
-    readEnvOrLocal('STORAGE_GITHUB_TOKEN')
+    readEnvOrLocal('STORAGE_GITHUB_TOKEN') ||
+    readEnvOrLocal('BLOB_READ_WRITE_TOKEN')
   );
 }
 

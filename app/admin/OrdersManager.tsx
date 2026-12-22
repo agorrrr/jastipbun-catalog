@@ -639,8 +639,10 @@ export default function OrdersManager() {
               <div className="bg-amber-50/70 border border-amber-200 rounded-lg p-3 text-xs text-amber-900 space-y-2">
                 <p className="font-bold">Belum ada sesi WhatsApp di Cloud:</p>
                 <p>
-                  Scan QR 1x dari PC (`npm run wa-server` → buka `http://localhost:3001/qr`), nanti
-                  sesi otomatis terupload ke Cloud Vercel. Atau masukkan URL Server Baileys Eksternal:
+                  Kamu bisa langsung klik tombol <strong>Scan QR WhatsApp</strong> di tab{' '}
+                  <strong>Booking &amp; Pembayaran</strong> (otomatis simpan ke Cloud), atau jalankan
+                  dari PC (<code>npm run wa-server</code> → buka{' '}
+                  <code>http://localhost:3001/qr</code>), atau isi URL Server Baileys Eksternal:
                 </p>
                 <div className="flex flex-col sm:flex-row gap-2">
                   <input

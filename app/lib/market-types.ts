@@ -181,3 +181,136 @@ export function slugifyText(text: string): string {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
 }
+
+function formatRpLocal(amount: number): string {
+  const rounded = Math.round(Number(amount) || 0);
+  const sign = rounded < 0 ? '-' : '';
+  const absStr = Math.abs(rounded)
+    .toString()
+    .replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return `${sign}Rp ${absStr}`;
+}
+
+export function parseStockReadyMap(description: string): Map<string, string[]> {
+  const map = new Map<string, string[]>();
+  const match = String(description || '').match(/Stok ready:\s*([^.\n]+)/i);
+  if (!match) return map;
+
+  const segments = match[1].split('|');
+  for (const seg of segments) {
+    const m = seg.trim().match(/^(.+?)\s*\(([^)]+)\)$/);
+    if (!m) continue;
+    const color = m[1].trim().toLowerCase();
+    const sizes = m[2]
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (color && sizes.length > 0) {
+      map.set(color, sizes);
+    }
+  }
+  return map;
+}
+
+export interface WaBookingMessageItem {
+  product_name: string;
+  variant: string;
+  size: string;
+  qty_requested: number;
+  qty_confirmed: number;
+  unit_price: number;
+  fee_per_item: number;
+  availability: ItemAvailability | string;
+}
+
+export function buildBookingWaMessage(params: {
+  bookingCode: string;
+  customerName: string;
+  items: WaBookingMessageItem[];
+  shippingFee?: number;
+  adminNote?: string;
+}): string {
+  const shippingFee = Math.max(0, Number(params.shippingFee) || 0);
+  const adminNote = String(params.adminNote || '').trim();
+
+  const availableItems = params.items.filter(
+    (it) => it.availability !== 'empty' && Number(it.qty_confirmed) > 0
+  );
+  const emptyItems = params.items.filter(
+    (it) => it.availability === 'empty' || Number(it.qty_confirmed) <= 0
+  );
+
+  let subtotalGoods = 0;
+  let totalFee = 0;
+  for (const it of availableItems) {
+    const q = Math.max(0, Number(it.qty_confirmed) || 0);
+    subtotalGoods += Number(it.unit_price) * q;
+    totalFee += Number(it.fee_per_item) * q;
+  }
+  const totalPayable = subtotalGoods + totalFee + shippingFee;
+
+  const lines: string[] = [
+    `Halo Kak *${params.customerName || 'Customer'}*,`,
+    availableItems.length === 0
+      ? `Mohon maaf Kak, pesanan *${params.bookingCode}* di *Jastipbun* (@jastipbunn_) semua barangnya sedang *KOSONG / HABIS*:`
+      : emptyItems.length > 0
+      ? `Berikut hasil cek stok pesanan *${params.bookingCode}* di *Jastipbun* (@jastipbunn_) — ada barang yang tersedia dan ada yang kosong:`
+      : `Pesanan *${params.bookingCode}* di *Jastipbun* (@jastipbunn_) *SEMUA BARANG TERSEDIA* & siap checkout pembayaran:`,
+    '',
+  ];
+
+  if (availableItems.length > 0) {
+    lines.push('*BARANG YANG ADA (TERSEDIA):*');
+    availableItems.forEach((it, idx) => {
+      const spec = [it.variant, it.size ? `Size ${it.size}` : ''].filter(Boolean).join(' / ');
+      const q = Number(it.qty_confirmed) || 1;
+      const barang = Number(it.unit_price) * q;
+      const fee = Number(it.fee_per_item) * q;
+      const sub = barang + fee;
+      lines.push(
+        `${idx + 1}. ${it.product_name}${spec ? ` (${spec})` : ''} ${q}x -> Harga ${formatRpLocal(
+          barang
+        )} + Fee ${formatRpLocal(fee)} = *${formatRpLocal(sub)}*`
+      );
+    });
+    lines.push('');
+  }
+
+  if (emptyItems.length > 0) {
+    lines.push('*BARANG YANG KOSONG / TIDAK ADA:*');
+    emptyItems.forEach((it, idx) => {
+      const spec = [it.variant, it.size ? `Size ${it.size}` : ''].filter(Boolean).join(' / ');
+      lines.push(
+        `${idx + 1}. ${it.product_name}${spec ? ` (${spec})` : ''} (${it.qty_requested}x) -> *KOSONG / HABIS*`
+      );
+    });
+    lines.push('');
+  }
+
+  if (availableItems.length > 0) {
+    lines.push(`Subtotal Barang Ready : ${formatRpLocal(subtotalGoods)}`);
+    lines.push(`Total Fee Jastip : ${formatRpLocal(totalFee)}`);
+    if (shippingFee > 0) {
+      lines.push(`Ongkir : ${formatRpLocal(shippingFee)}`);
+    }
+    lines.push(
+      `*TOTAL BAYAR${shippingFee === 0 ? ' (Diluar Ongkir)' : ''} : ${formatRpLocal(
+        totalPayable
+      )}*`
+    );
+    lines.push('');
+    lines.push(
+      'Silakan buka menu *Pesanan Saya* di https://jastipbun-catalog.vercel.app/akun untuk memilih QRIS / Transfer dan upload bukti bayar ya Kak.'
+    );
+  } else {
+    lines.push(
+      'Silakan cek model lain yang masih ready di katalog https://jastipbun-catalog.vercel.app ya Kak.'
+    );
+  }
+
+  if (adminNote) {
+    lines.push(`Catatan Admin: ${adminNote}`);
+  }
+
+  return lines.join('\n');
+}

@@ -176,6 +176,47 @@ assert.strictEqual(market.discountPercent(50000, 50000), 0);
 assert.strictEqual(market.discountPercent(0, 50000), 0);
 assert.strictEqual(market.slugifyText('  Avril Heels (Cream/Black)! '), 'avril-heels-cream-black');
 
+// 7b. Excel color->size stock map parser & booking WA message formatter
+const stockMap = market.parseStockReadyMap(
+  'Stok ready: Cream (36, 41, 42) | Hitam (42). Melstore Shoes Series.'
+);
+assert.deepStrictEqual(Array.from(stockMap.get('cream') || []), ['36', '41', '42']);
+assert.deepStrictEqual(Array.from(stockMap.get('hitam') || []), ['42']);
+
+const mixedWa = market.buildBookingWaMessage({
+  bookingCode: 'JBN-TEST-01',
+  customerName: 'Nadia',
+  shippingFee: 10000,
+  adminNote: 'Bisa kirim hari ini',
+  items: [
+    {
+      product_name: 'Adiva Sandal',
+      variant: 'Cream',
+      size: '36',
+      qty_requested: 1,
+      qty_confirmed: 1,
+      unit_price: 52000,
+      fee_per_item: 15000,
+      availability: 'available',
+    },
+    {
+      product_name: 'Avril Heels',
+      variant: 'Camel',
+      size: '42',
+      qty_requested: 1,
+      qty_confirmed: 0,
+      unit_price: 22000,
+      fee_per_item: 15000,
+      availability: 'empty',
+    },
+  ],
+});
+assert.ok(mixedWa.includes('BARANG YANG ADA (TERSEDIA)'));
+assert.ok(mixedWa.includes('Adiva Sandal (Cream / Size 36)'));
+assert.ok(mixedWa.includes('BARANG YANG KOSONG / TIDAK ADA'));
+assert.ok(mixedWa.includes('Avril Heels (Camel / Size 42)'));
+assert.ok(mixedWa.includes('Rp 77.000')); // 52000 + 15000 + 10000
+
 // 8. Melstore 67-product seed integrity & local asset files
 const seed = JSON.parse(
   fs.readFileSync(path.join(__dirname, 'app/lib/melstore-seed.json'), 'utf8')
