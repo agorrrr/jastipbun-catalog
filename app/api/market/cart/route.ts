@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { parseStockReadyMap } from '../../../lib/market-types';
 import {
   createSupabaseAdminClient,
   createSupabaseServerClient,
@@ -25,7 +26,7 @@ async function fetchCustomerCart(customerId: string) {
     admin
       .from('cart_items')
       .select(
-        'id, customer_id, product_id, variant, size, note, qty, created_at, product:products(id, event_id, slug, name, category, original_price, sale_price, fee_per_item, image_url, variants, sizes, is_available, active, sort_order)'
+        'id, customer_id, product_id, variant, size, note, qty, created_at, product:products(id, event_id, slug, name, category, description, original_price, sale_price, fee_per_item, image_url, variants, sizes, is_available, active, sort_order)'
       )
       .eq('customer_id', customerId)
       .order('id', { ascending: true }),
@@ -130,25 +131,111 @@ export async function PATCH(req: Request) {
 
     const body = await req.json();
     const id = Number(body?.id);
-    const qty = Math.floor(Number(body?.qty) || 0);
     if (!id) {
       return NextResponse.json({ error: 'ID item wajib diisi.' }, { status: 400 });
     }
 
     const admin = createSupabaseAdminClient();
-    if (qty <= 0) {
+    const { data: current } = await admin
+      .from('cart_items')
+      .select(
+        'id, product_id, variant, size, note, qty, product:products(id, description, variants, sizes)'
+      )
+      .eq('id', id)
+      .eq('customer_id', auth.customerId)
+      .maybeSingle();
+
+    if (!current) {
+      return NextResponse.json(
+        { error: 'Item keranjang tidak ditemukan.' },
+        { status: 404 }
+      );
+    }
+
+    const hasQty = body?.qty !== undefined;
+    const nextQty = hasQty
+      ? Math.floor(Number(body.qty) || 0)
+      : Math.max(1, Number(current.qty) || 1);
+
+    if (hasQty && nextQty <= 0) {
       await admin
         .from('cart_items')
         .delete()
         .eq('id', id)
         .eq('customer_id', auth.customerId);
-    } else {
-      await admin
-        .from('cart_items')
-        .update({ qty: Math.min(50, qty) })
-        .eq('id', id)
-        .eq('customer_id', auth.customerId);
+      return NextResponse.json(await fetchCustomerCart(auth.customerId));
     }
+
+    const prod = Array.isArray(current.product) ? current.product[0] : current.product;
+    const pVariants = Array.isArray(prod?.variants) ? (prod.variants as string[]) : [];
+    const pSizes = Array.isArray(prod?.sizes) ? (prod.sizes as string[]) : [];
+    const stockMap = parseStockReadyMap(String(prod?.description || ''));
+
+    let nextVariant =
+      typeof body?.variant === 'string' ? body.variant.trim() : current.variant || '';
+    if (pVariants.length > 0 && !pVariants.includes(nextVariant)) {
+      return NextResponse.json(
+        { error: 'Pilihan warna tidak tersedia untuk produk ini.' },
+        { status: 400 }
+      );
+    }
+
+    const allowedForVariant = nextVariant
+      ? stockMap.get(nextVariant.toLowerCase())
+      : undefined;
+    const validSizes =
+      allowedForVariant && allowedForVariant.length > 0 ? allowedForVariant : pSizes;
+
+    let nextSize =
+      typeof body?.size === 'string' ? body.size.trim() : current.size || '';
+    if (validSizes.length > 0 && !validSizes.includes(nextSize)) {
+      if (typeof body?.size === 'string') {
+        return NextResponse.json(
+          { error: `Ukuran ${nextSize} tidak tersedia untuk warna ${nextVariant}.` },
+          { status: 400 }
+        );
+      }
+      nextSize = validSizes[0];
+    }
+
+    const boundedQty = Math.max(1, Math.min(50, nextQty));
+    const changedSpec = nextVariant !== current.variant || nextSize !== current.size;
+
+    if (changedSpec) {
+      const { data: dup } = await admin
+        .from('cart_items')
+        .select('id, qty')
+        .eq('customer_id', auth.customerId)
+        .eq('product_id', current.product_id)
+        .eq('variant', nextVariant)
+        .eq('size', nextSize)
+        .eq('note', current.note || '')
+        .neq('id', id)
+        .maybeSingle();
+
+      if (dup) {
+        const mergedQty = Math.min(50, (Number(dup.qty) || 1) + boundedQty);
+        const { error: mergeErr } = await admin
+          .from('cart_items')
+          .update({ qty: mergedQty })
+          .eq('id', dup.id)
+          .eq('customer_id', auth.customerId);
+        if (mergeErr) throw mergeErr;
+        await admin
+          .from('cart_items')
+          .delete()
+          .eq('id', id)
+          .eq('customer_id', auth.customerId);
+        return NextResponse.json(await fetchCustomerCart(auth.customerId));
+      }
+    }
+
+    const { error: updErr } = await admin
+      .from('cart_items')
+      .update({ qty: boundedQty, variant: nextVariant, size: nextSize })
+      .eq('id', id)
+      .eq('customer_id', auth.customerId);
+    if (updErr) throw updErr;
 
     return NextResponse.json(await fetchCustomerCart(auth.customerId));
   } catch (err: unknown) {

@@ -8,6 +8,7 @@ import {
   ORDER_FORM_URL,
   buildCartListText,
   calcCartSummary,
+  parseStockReadyMap,
   type CartItem,
   type CustomerProfile,
 } from '../lib/market-types';
@@ -55,21 +56,30 @@ export default function CartListPage() {
 
   const summary = useMemo(() => calcCartSummary(cart, flatFee), [cart, flatFee]);
 
-  async function handleUpdateQty(id: number, qty: number) {
+  async function handleUpdateItem(
+    id: number,
+    patch: { qty?: number; variant?: string; size?: string }
+  ) {
     setBusyItemId(id);
     try {
       const res = await fetch('/api/market/cart', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id, qty }),
+        body: JSON.stringify({ id, ...patch }),
       });
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        const data = await res.json();
         setCart(data.items || []);
+      } else if (data.error) {
+        alert(data.error);
       }
     } finally {
       setBusyItemId(null);
     }
+  }
+
+  async function handleUpdateQty(id: number, qty: number) {
+    await handleUpdateItem(id, { qty });
   }
 
   async function handleRemoveItem(id: number) {
@@ -86,6 +96,7 @@ export default function CartListPage() {
   }
 
   function copyTextSync(text: string): boolean {
+    const prevActive = document.activeElement as HTMLElement | null;
     try {
       const ta = document.createElement('textarea');
       ta.value = text;
@@ -98,6 +109,7 @@ export default function CartListPage() {
       ta.select();
       const ok = document.execCommand('copy');
       document.body.removeChild(ta);
+      prevActive?.focus?.();
       return ok;
     } catch {
       return false;
@@ -106,16 +118,12 @@ export default function CartListPage() {
 
   function handleCopyListToForm() {
     const text = buildCartListText(cart);
-    const copiedSync = copyTextSync(text);
+    copyTextSync(text);
     if (navigator.clipboard?.writeText) {
       void navigator.clipboard.writeText(text).catch(() => {});
     }
     setCopied(true);
     setTimeout(() => setCopied(false), 3000);
-    window.open(ORDER_FORM_URL, '_blank', 'noopener,noreferrer');
-    if (!copiedSync && !navigator.clipboard?.writeText) {
-      alert(`Gagal menyalin otomatis. Salin manual:\n${text}`);
-    }
   }
 
   async function handleLogout() {
@@ -196,13 +204,15 @@ export default function CartListPage() {
             ← Kembali ke Katalog
           </Link>
           {cart.length > 0 && (
-            <button
-              type="button"
+            <a
+              href={ORDER_FORM_URL}
+              target="_blank"
+              rel="noopener noreferrer"
               onClick={handleCopyListToForm}
-              className="px-3.5 py-2 bg-espresso-800 hover:bg-espresso-900 text-white text-xs font-bold rounded-xl transition"
+              className="px-3.5 py-2 bg-espresso-800 hover:bg-espresso-900 text-white text-xs font-bold rounded-xl transition inline-flex items-center justify-center"
             >
               {copied ? 'List Disalin & Form Dibuka!' : 'Salin list barang ke Form'}
-            </button>
+            </a>
           )}
           <button
             type="button"
@@ -280,17 +290,95 @@ export default function CartListPage() {
                       </button>
                     </div>
 
-                    <div className="flex flex-wrap gap-1.5 text-[11px]">
-                      {item.variant && (
-                        <span className="bg-cream-100 border border-cream-200 px-2 py-0.5 rounded-md font-medium text-espresso-800">
-                          Warna: {item.variant}
-                        </span>
-                      )}
-                      {item.size && (
-                        <span className="bg-cream-100 border border-cream-200 px-2 py-0.5 rounded-md font-medium text-espresso-800">
-                          Size: {item.size}
-                        </span>
-                      )}
+                    <div className="flex flex-wrap gap-2 text-[11px]">
+                      {(() => {
+                        const variants = Array.isArray(prod?.variants) ? prod.variants : [];
+                        const allSizes = Array.isArray(prod?.sizes) ? prod.sizes : [];
+                        const stockMap = parseStockReadyMap(prod?.description || '');
+                        const allowedForColor = item.variant
+                          ? stockMap.get(item.variant.toLowerCase())
+                          : undefined;
+                        const sizeOptions =
+                          allowedForColor && allowedForColor.length > 0
+                            ? allowedForColor
+                            : allSizes;
+
+                        return (
+                          <>
+                            {variants.length > 0 ? (
+                              <label className="inline-flex items-center gap-1.5 bg-cream-50 border border-cream-300 px-2 py-1 rounded-lg font-medium text-espresso-800">
+                                <span className="text-espresso-700/70">Warna:</span>
+                                <select
+                                  aria-label={`Ubah warna ${prod?.name || 'produk'}`}
+                                  disabled={isBusy}
+                                  value={item.variant}
+                                  onChange={(e) => {
+                                    const nextVar = e.target.value;
+                                    const nextAllowed = stockMap.get(nextVar.toLowerCase());
+                                    const nextSizes =
+                                      nextAllowed && nextAllowed.length > 0
+                                        ? nextAllowed
+                                        : allSizes;
+                                    const nextSize =
+                                      nextSizes.length > 0 && !nextSizes.includes(item.size)
+                                        ? nextSizes[0]
+                                        : item.size;
+                                    void handleUpdateItem(item.id, {
+                                      variant: nextVar,
+                                      size: nextSize,
+                                    });
+                                  }}
+                                  className="bg-transparent font-bold text-espresso-900 focus:outline-none cursor-pointer"
+                                >
+                                  {variants.map((v) => (
+                                    <option key={v} value={v}>
+                                      {v}
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+                            ) : (
+                              item.variant && (
+                                <span className="bg-cream-100 border border-cream-200 px-2 py-0.5 rounded-md font-medium text-espresso-800">
+                                  Warna: {item.variant}
+                                </span>
+                              )
+                            )}
+
+                            {sizeOptions.length > 0 ? (
+                              <label className="inline-flex items-center gap-1.5 bg-cream-50 border border-cream-300 px-2 py-1 rounded-lg font-medium text-espresso-800">
+                                <span className="text-espresso-700/70">Size:</span>
+                                <select
+                                  aria-label={`Ubah ukuran ${prod?.name || 'produk'}`}
+                                  disabled={isBusy}
+                                  value={item.size}
+                                  onChange={(e) => {
+                                    void handleUpdateItem(item.id, { size: e.target.value });
+                                  }}
+                                  className="bg-transparent font-bold text-espresso-900 focus:outline-none cursor-pointer"
+                                >
+                                  {!sizeOptions.includes(item.size) && item.size && (
+                                    <option value={item.size} disabled>
+                                      {item.size} (Kosong)
+                                    </option>
+                                  )}
+                                  {sizeOptions.map((sz) => (
+                                    <option key={sz} value={sz}>
+                                      {sz}
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+                            ) : (
+                              item.size && (
+                                <span className="bg-cream-100 border border-cream-200 px-2 py-0.5 rounded-md font-medium text-espresso-800">
+                                  Size: {item.size}
+                                </span>
+                              )
+                            )}
+                          </>
+                        );
+                      })()}
                     </div>
 
                     {item.note && (
@@ -404,13 +492,15 @@ export default function CartListPage() {
               </div>
 
               <div className="space-y-2 pt-2 border-t border-cream-200">
-                <button
-                  type="button"
+                <a
+                  href={ORDER_FORM_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   onClick={handleCopyListToForm}
-                  className="w-full py-2.5 rounded-xl bg-espresso-800 hover:bg-espresso-900 text-white text-xs font-bold transition"
+                  className="block text-center w-full py-2.5 rounded-xl bg-espresso-800 hover:bg-espresso-900 text-white text-xs font-bold transition"
                 >
                   {copied ? 'List Disalin & Form Dibuka!' : 'Salin list barang ke Form'}
-                </button>
+                </a>
                 <Link
                   href="/"
                   className="block text-center w-full py-2.5 rounded-xl bg-cream-100 hover:bg-cream-200 text-espresso-900 text-xs font-bold border border-cream-300 transition"
