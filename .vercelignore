@@ -1,0 +1,12 @@
+node_modules
+.next
+.vercel
+.git
+.env*
+local-data
+wa-auth
+*.iso
+*.exe
+diskpart_prep.txt
+tsconfig.tsbuildinfo
+*.log
