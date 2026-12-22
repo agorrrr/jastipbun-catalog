@@ -1013,19 +1013,13 @@ export default function MarketplacePage() {
                     </button>
                   </>
                 ) : (
-                  <>
-                    <p className="text-[11px] bg-cream-100 border border-cream-300 text-espresso-800 rounded-lg p-2.5 leading-snug">
-                      Fitur checkout sedang dinonaktifkan sementara (mode katalog). Klik tombol di bawah untuk melihat halaman <strong>List Keranjang</strong> &amp; estimasi harga lengkap.
-                    </p>
-
-                    <Link
-                      href="/keranjang"
-                      onClick={() => setCartOpen(false)}
-                      className="block text-center w-full py-3 rounded-xl bg-rosebrand-500 hover:bg-rosebrand-600 text-white text-xs sm:text-sm font-bold shadow-xs transition"
-                    >
-                      List Keranjang ({cartSummary.totalQty} Item)
-                    </Link>
-                  </>
+                  <Link
+                    href="/keranjang"
+                    onClick={() => setCartOpen(false)}
+                    className="block text-center w-full py-3 rounded-xl bg-rosebrand-500 hover:bg-rosebrand-600 text-white text-xs sm:text-sm font-bold shadow-xs transition"
+                  >
+                    List Keranjang ({cartSummary.totalQty} Item)
+                  </Link>
                 )}
               </div>
             )}
