@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { isAdminAuthenticated } from '../../lib/admin-auth';
 import { renderNotaPngBuffer } from '../../lib/nota-image';
 import { formatWaInvoiceMessage } from '../../lib/orders-parser';
 import { readOrdersDb, updateOrderRecord } from '../../lib/orders-store';
@@ -22,6 +23,9 @@ function sleep(ms: number) {
 }
 
 export async function GET() {
+  if (!isAdminAuthenticated()) {
+    return NextResponse.json({ error: 'Akses admin diperlukan.' }, { status: 401 });
+  }
   const db = await readOrdersDb();
   const gw = getGatewayConfig(db.settings);
 
@@ -78,6 +82,9 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  if (!isAdminAuthenticated()) {
+    return NextResponse.json({ error: 'Akses admin diperlukan.' }, { status: 401 });
+  }
   try {
     const body = await req.json();
     const { action, payload } = body || {};

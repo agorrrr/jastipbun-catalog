@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { isAdminAuthenticated } from '../../lib/admin-auth';
 import {
   applyFeeToPendingOrders,
   deleteOrderRecord,
@@ -14,6 +15,9 @@ export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 export async function GET(req: Request) {
+  if (!isAdminAuthenticated()) {
+    return NextResponse.json({ error: 'Akses admin diperlukan.' }, { status: 401 });
+  }
   ensureAutoSyncStarted();
 
   const { searchParams } = new URL(req.url);
@@ -37,6 +41,9 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  if (!isAdminAuthenticated()) {
+    return NextResponse.json({ error: 'Akses admin diperlukan.' }, { status: 401 });
+  }
   ensureAutoSyncStarted();
 
   try {

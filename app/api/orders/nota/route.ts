@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { isAdminAuthenticated } from '../../../lib/admin-auth';
 import { readOrdersDb } from '../../../lib/orders-store';
 import { renderNotaPngBuffer } from '../../../lib/nota-image';
 
@@ -6,6 +7,9 @@ export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 export async function GET(req: Request) {
+  if (!isAdminAuthenticated()) {
+    return NextResponse.json({ error: 'Akses admin diperlukan.' }, { status: 401 });
+  }
   const { searchParams } = new URL(req.url);
   const id = searchParams.get('id');
   if (!id) {

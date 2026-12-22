@@ -5,15 +5,80 @@ import {
   isAdminAuthenticated,
   verifyAdminCredentials,
 } from '../../../lib/admin-auth';
+import { createSupabaseServerClient } from '../../../lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 
+function clearAdminCookie(res: NextResponse) {
+  res.cookies.set(ADMIN_COOKIE_NAME, '', {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/',
+    maxAge: 0,
+  });
+}
+
+async function getActiveNonAdminCustomer(): Promise<{
+  email: string;
+  name: string;
+} | null> {
+  try {
+    const supabase = createSupabaseServerClient();
+    const { data, error } = await supabase.auth.getUser();
+    if (error || !data.user) return null;
+    if (data.user.app_metadata?.role === 'admin') return null;
+    return {
+      email: data.user.email || '',
+      name: String(data.user.user_metadata?.full_name || data.user.email || 'Customer'),
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function GET() {
-  return NextResponse.json({ authenticated: isAdminAuthenticated() });
+  const customer = await getActiveNonAdminCustomer();
+  if (customer) {
+    const res = NextResponse.json(
+      {
+        authenticated: false,
+        forbidden: true,
+        error: 'Akses ditolak. Akun yang sedang login bukan akun admin.',
+        customerEmail: customer.email,
+        customerName: customer.name,
+      },
+      { status: 403 }
+    );
+    clearAdminCookie(res);
+    return res;
+  }
+
+  return NextResponse.json({
+    authenticated: isAdminAuthenticated(),
+    forbidden: false,
+  });
 }
 
 export async function POST(req: Request) {
   try {
+    const customer = await getActiveNonAdminCustomer();
+    if (customer) {
+      const res = NextResponse.json(
+        {
+          authenticated: false,
+          forbidden: true,
+          error:
+            'Akses ditolak. Akun yang sedang aktif bukan akun admin. Keluar dari akun customer terlebih dahulu.',
+          customerEmail: customer.email,
+          customerName: customer.name,
+        },
+        { status: 403 }
+      );
+      clearAdminCookie(res);
+      return res;
+    }
+
     const body = await req.json();
     const username = String(body?.username || '');
     const password = String(body?.password || '');
@@ -26,7 +91,7 @@ export async function POST(req: Request) {
     }
 
     const token = createAdminSessionToken();
-    const res = NextResponse.json({ authenticated: true });
+    const res = NextResponse.json({ authenticated: true, forbidden: false });
     res.cookies.set(ADMIN_COOKIE_NAME, token, {
       httpOnly: true,
       sameSite: 'lax',
@@ -41,13 +106,7 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE() {
-  const res = NextResponse.json({ authenticated: false });
-  res.cookies.set(ADMIN_COOKIE_NAME, '', {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
-    path: '/',
-    maxAge: 0,
-  });
+  const res = NextResponse.json({ authenticated: false, forbidden: false });
+  clearAdminCookie(res);
   return res;
 }

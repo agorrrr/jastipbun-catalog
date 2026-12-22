@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { ADMIN_COOKIE_NAME } from '../../../../lib/admin-auth';
 import { cleanInvisibleText, normalizePhone } from '../../../../lib/orders-parser';
 import {
   createSupabaseAdminClient,
@@ -65,7 +66,7 @@ export async function POST(req: Request) {
       .eq('id', data.user.id)
       .maybeSingle();
 
-    return NextResponse.json({
+    const res = NextResponse.json({
       user: profile || {
         id: data.user.id,
         full_name: String(data.user.user_metadata?.full_name || 'Customer'),
@@ -73,6 +74,14 @@ export async function POST(req: Request) {
         phone_normalized: String(data.user.app_metadata?.phone_normalized || ''),
       },
     });
+    res.cookies.set(ADMIN_COOKIE_NAME, '', {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+      path: '/',
+      maxAge: 0,
+    });
+    return res;
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Gagal login.';
     return NextResponse.json({ error: msg }, { status: 500 });

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { ADMIN_COOKIE_NAME } from '../../../../lib/admin-auth';
 import { cleanInvisibleText, normalizePhone } from '../../../../lib/orders-parser';
 import {
   createSupabaseAdminClient,
@@ -119,7 +120,7 @@ export async function POST(req: Request) {
       );
     }
 
-    return NextResponse.json({
+    const res = NextResponse.json({
       user: {
         id: userId,
         full_name: fullName,
@@ -127,6 +128,14 @@ export async function POST(req: Request) {
         phone_normalized: phoneNormalized,
       },
     });
+    res.cookies.set(ADMIN_COOKIE_NAME, '', {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+      path: '/',
+      maxAge: 0,
+    });
+    return res;
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Gagal mendaftar.';
     return NextResponse.json({ error: msg }, { status: 500 });
