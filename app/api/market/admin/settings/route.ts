@@ -1,5 +1,11 @@
 import { NextResponse } from 'next/server';
 import { isAdminAuthenticated } from '../../../../lib/admin-auth';
+import {
+  getSqliteDb,
+  isSqliteMode,
+  mapSettingsRow,
+  saveLocalUpload,
+} from '../../../../lib/sqlite-db';
 import { createSupabaseAdminClient } from '../../../../lib/supabase/server';
 import { parseImageDataUrl } from '../../../../lib/supabase/storage-helper';
 
@@ -11,6 +17,10 @@ export async function GET() {
     return NextResponse.json({ error: 'Akses admin diperlukan.' }, { status: 401 });
   }
   try {
+    if (isSqliteMode()) {
+      const db = getSqliteDb();
+      return NextResponse.json({ settings: mapSettingsRow(db.prepare('SELECT * FROM store_settings WHERE id = 1').get()) });
+    }
     const admin = createSupabaseAdminClient();
     const { data, error } = await admin
       .from('store_settings')
@@ -32,6 +42,35 @@ export async function PATCH(req: Request) {
 
   try {
     const body = await req.json();
+    if (isSqliteMode()) {
+      const db = getSqliteDb();
+      const cur = mapSettingsRow(db.prepare('SELECT * FROM store_settings WHERE id = 1').get());
+      const nextFee = body?.fee_per_item !== undefined ? Math.max(0, Number(body.fee_per_item) || 0) : cur.fee_per_item;
+      const nextBanks = Array.isArray(body?.bank_accounts)
+        ? body.bank_accounts.map((b: { bank?: string; number?: string; holder?: string }) => ({
+            bank: String(b?.bank || '').trim(),
+            number: String(b?.number || '').trim(),
+            holder: String(b?.holder || '').trim(),
+          }))
+        : cur.bank_accounts;
+      const nextInstr = typeof body?.payment_instructions === 'string' ? body.payment_instructions.trim() : cur.payment_instructions;
+      let nextQris = cur.qris_image_url;
+      if (body?.clearQris) {
+        nextQris = '';
+      } else if (body?.qrisDataUrl) {
+        const { ext, buffer } = parseImageDataUrl(String(body.qrisDataUrl));
+        nextQris = saveLocalUpload('market-assets', `qris/qris-${Date.now()}.${ext}`, buffer);
+      }
+      db.prepare(
+        `UPDATE store_settings
+         SET fee_per_item = ?, qris_image_url = ?, bank_accounts = ?, payment_instructions = ?, updated_at = datetime('now')
+         WHERE id = 1`
+      ).run(nextFee, nextQris, JSON.stringify(nextBanks), nextInstr);
+      if (body?.fee_per_item !== undefined) {
+        db.prepare('UPDATE products SET fee_per_item = ?').run(nextFee);
+      }
+      return NextResponse.json({ settings: mapSettingsRow(db.prepare('SELECT * FROM store_settings WHERE id = 1').get()) });
+    }
     const admin = createSupabaseAdminClient();
 
     const patch: Record<string, unknown> = {

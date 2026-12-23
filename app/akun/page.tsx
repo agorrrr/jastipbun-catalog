@@ -155,7 +155,7 @@ export default function CustomerAccountPage() {
       <div className="max-w-md mx-auto my-10 bg-white rounded-2xl border border-cream-200 p-7 text-center space-y-4 shadow-xs">
         <img
           src="/logo.jpg"
-          alt="Jastipbun"
+          alt="Jastipbunn"
           className="w-16 h-16 rounded-full mx-auto border border-rosebrand-500/40"
         />
         <div className="space-y-1">
@@ -196,7 +196,7 @@ export default function CustomerAccountPage() {
       <div className="bg-white rounded-2xl border border-cream-200 p-4 sm:p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <span className="text-[10px] font-bold uppercase tracking-wider text-rosebrand-600">
-            Akun Pelanggan Jastipbun
+            Akun Pelanggan Jastipbunn
           </span>
           <h1 className="text-lg sm:text-xl font-black text-espresso-900">
             {customer.full_name}
@@ -540,7 +540,7 @@ export default function CustomerAccountPage() {
                   <>
                     <img
                       src={settings.qris_image_url}
-                      alt="QRIS Jastipbun"
+                      alt="QRIS Jastipbunn"
                       className="max-h-72 mx-auto rounded-lg border border-cream-200 bg-white p-1"
                     />
                     <a

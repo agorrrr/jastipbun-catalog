@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { CHECKOUT_ENABLED } from './lib/market-types';
 
 export const metadata: Metadata = {
-  title: 'Jastipbun - Katalog Jastip',
+  title: 'Jastipbunn - Katalog Jastip',
   description: 'Katalog belanja jastip per event dan brand. Cepat dan ringan.',
   icons: {
     icon: '/logo.jpg',
@@ -30,12 +30,12 @@ export default function RootLayout({
             <Link href="/" className="flex items-center gap-2 sm:gap-2.5">
               <img
                 src="/logo.jpg"
-                alt="Logo Jastipbun"
+                alt="Logo Jastipbunn"
                 className="w-8 h-8 sm:w-9 sm:h-9 rounded-full object-cover border border-rosebrand-500/40 shadow-xs"
               />
               <div>
                 <span className="font-extrabold text-sm sm:text-base tracking-tight text-espresso-900 block leading-tight">
-                  Jastipbun
+                  Jastipbunn
                 </span>
                 <span className="text-[10px] sm:text-[11px] text-rosebrand-600 font-medium">
                   @jastipbunn_
@@ -73,7 +73,7 @@ export default function RootLayout({
         </main>
 
         <footer className="border-t border-cream-200 bg-white py-5 text-center text-[11px] text-espresso-700/60 print:hidden">
-          <p>© {new Date().getFullYear()} Jastipbun (@jastipbunn_).</p>
+          <p>© {new Date().getFullYear()} Jastipbunn (@jastipbunn_).</p>
         </footer>
       </body>
     </html>

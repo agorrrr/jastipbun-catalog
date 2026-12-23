@@ -2,6 +2,11 @@ import { NextResponse } from 'next/server';
 import { isAdminAuthenticated } from '../../../../../lib/admin-auth';
 import { buildBookingWaMessage } from '../../../../../lib/market-types';
 import { formatRupiah } from '../../../../../lib/orders-parser';
+import {
+  fetchSqliteBookingById,
+  getSqliteDb,
+  isSqliteMode,
+} from '../../../../../lib/sqlite-db';
 import { createSupabaseAdminClient } from '../../../../../lib/supabase/server';
 import { dispatchWaMessage } from '../../../../../lib/wa-dispatch';
 
@@ -24,6 +29,109 @@ export async function PATCH(
 
     const body = await req.json();
     const action = String(body?.action || 'confirm');
+
+    if (isSqliteMode()) {
+      const db = getSqliteDb();
+      const existing = fetchSqliteBookingById(bookingId);
+      if (!existing) {
+        return NextResponse.json({ error: 'Booking tidak ditemukan.' }, { status: 404 });
+      }
+      if (action === 'mark_paid') {
+        const adminNote = typeof body?.adminNote === 'string' ? body.adminNote.trim() : existing.admin_note;
+        db.prepare(
+          `UPDATE bookings
+           SET status = 'paid', admin_note = ?, paid_at = COALESCE(paid_at, datetime('now')), updated_at = datetime('now')
+           WHERE id = ?`
+        ).run(adminNote, bookingId);
+        const updated = fetchSqliteBookingById(bookingId)!;
+        let waSent = false;
+        let waError = '';
+        if (body?.notifyWa && updated.customer_phone) {
+          try {
+            const text = [
+              `Halo Kak *${updated.customer_name}*,`,
+              `Pembayaran pesanan *${updated.booking_code}* sebesar *${formatRupiah(updated.total_payable)}* sudah kami terima (LUNAS).`,
+              'Pesanan sedang kami proses ya Kak. Terima kasih sudah belanja di *Jastipbunn* (@jastipbunn_).',
+            ].join('\n');
+            await dispatchWaMessage({ customerName: updated.customer_name, phone: updated.customer_phone, text });
+            waSent = true;
+          } catch (err: unknown) {
+            waError = err instanceof Error ? err.message : 'Gagal kirim notif WA';
+          }
+        }
+        return NextResponse.json({ booking: updated, waSent, waError });
+      }
+      if (action === 'request_reupload') {
+        const adminNote = String(body?.adminNote || '').trim() || 'Mohon upload ulang bukti pembayaran yang jelas.';
+        db.prepare("UPDATE bookings SET status = 'approved_unpaid', admin_note = ?, updated_at = datetime('now') WHERE id = ?").run(adminNote, bookingId);
+        return NextResponse.json({ booking: fetchSqliteBookingById(bookingId) });
+      }
+      const itemUpdates = Array.isArray(body?.items) ? body.items : [];
+      const itemMap = new Map<number, { availability: 'available' | 'empty'; qty_confirmed: number }>();
+      for (const row of itemUpdates) {
+        const itemId = Number(row?.id);
+        if (!itemId) continue;
+        itemMap.set(itemId, {
+          availability: row?.availability === 'empty' ? 'empty' : 'available',
+          qty_confirmed: Math.max(0, Math.floor(Number(row?.qty_confirmed) || 0)),
+        });
+      }
+      let subtotalGoods = 0;
+      let totalFee = 0;
+      let availableCount = 0;
+      for (const item of existing.items || []) {
+        const patch = itemMap.get(item.id);
+        const nextAvail = patch ? patch.availability : item.availability === 'empty' ? 'empty' : 'available';
+        const nextQty =
+          nextAvail === 'empty'
+            ? 0
+            : patch
+            ? Math.min(item.qty_requested, Math.max(1, patch.qty_confirmed || item.qty_requested))
+            : item.qty_confirmed || item.qty_requested;
+        if (nextAvail === 'available' && nextQty > 0) {
+          availableCount += 1;
+          subtotalGoods += Number(item.unit_price) * nextQty;
+          totalFee += Number(item.fee_per_item) * nextQty;
+        }
+        db.prepare('UPDATE booking_items SET availability = ?, qty_confirmed = ? WHERE id = ? AND booking_id = ?').run(
+          nextAvail,
+          nextQty,
+          item.id,
+          bookingId
+        );
+      }
+      const shippingFee = Math.max(0, Number(body?.shippingFee ?? existing.shipping_fee) || 0);
+      const adminNote = typeof body?.adminNote === 'string' ? body.adminNote.trim() : existing.admin_note;
+      const totalPayable = subtotalGoods + totalFee + shippingFee;
+      const nextStatus = availableCount === 0 ? 'rejected_empty' : existing.status === 'paid' ? 'paid' : 'approved_unpaid';
+      db.prepare(
+        `UPDATE bookings
+         SET status = ?, subtotal_goods = ?, total_fee = ?, shipping_fee = ?, total_payable = ?, admin_note = ?,
+             approved_at = CASE WHEN ? = 'approved_unpaid' THEN COALESCE(approved_at, datetime('now')) ELSE approved_at END,
+             updated_at = datetime('now')
+         WHERE id = ?`
+      ).run(nextStatus, subtotalGoods, totalFee, shippingFee, totalPayable, adminNote, nextStatus, bookingId);
+      const updated = fetchSqliteBookingById(bookingId)!;
+      let waSent = false;
+      let waError = '';
+      if (body?.notifyWa && updated.customer_phone) {
+        try {
+          const msgText = buildBookingWaMessage({
+            bookingCode: updated.booking_code,
+            customerName: updated.customer_name,
+            items: updated.items || [],
+            shippingFee,
+            adminNote,
+          });
+          await dispatchWaMessage({ customerName: updated.customer_name, phone: updated.customer_phone, text: msgText });
+          waSent = true;
+        } catch (err: unknown) {
+          waError = err instanceof Error ? err.message : 'Gagal kirim notif WA';
+        }
+      }
+      return NextResponse.json({ booking: updated, waSent, waError });
+    }
+
     const admin = createSupabaseAdminClient();
 
     const { data: booking, error: fetchErr } = await admin
@@ -61,7 +169,7 @@ export async function PATCH(
             `Pembayaran pesanan *${updated.booking_code}* sebesar *${formatRupiah(
               updated.total_payable
             )}* sudah kami terima (LUNAS).`,
-            'Pesanan sedang kami proses ya Kak. Terima kasih sudah belanja di *Jastipbun* (@jastipbunn_).',
+            'Pesanan sedang kami proses ya Kak. Terima kasih sudah belanja di *Jastipbunn* (@jastipbunn_).',
           ].join('\n');
           await dispatchWaMessage({
             customerName: updated.customer_name,

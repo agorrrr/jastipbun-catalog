@@ -2,6 +2,15 @@ import { randomBytes } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { CHECKOUT_ENABLED } from '../../../lib/market-types';
 import {
+  fetchSqliteBookingById,
+  fetchSqliteCustomerCart,
+  getSqliteCustomerSession,
+  getSqliteDb,
+  isSqliteMode,
+  mapBookingRow,
+  mapSettingsRow,
+} from '../../../lib/sqlite-db';
+import {
   createSupabaseAdminClient,
   createSupabaseServerClient,
 } from '../../../lib/supabase/server';
@@ -21,6 +30,33 @@ function generateBookingCode(): string {
 
 export async function GET() {
   try {
+    if (isSqliteMode()) {
+      const cust = getSqliteCustomerSession();
+      if (!cust) {
+        return NextResponse.json(
+          { error: 'Silakan login untuk melihat pesanan.' },
+          { status: 401 }
+        );
+      }
+      const db = getSqliteDb();
+      const rows = db
+        .prepare('SELECT * FROM bookings WHERE customer_id = ? ORDER BY created_at DESC, id DESC')
+        .all(cust.id);
+      const bookings = rows.map((r) => {
+        const items = db
+          .prepare('SELECT * FROM booking_items WHERE booking_id = ? ORDER BY id ASC')
+          .all(Number(r.id));
+        return mapBookingRow(r, items, true);
+      });
+      const settings = mapSettingsRow(
+        db.prepare('SELECT * FROM store_settings WHERE id = 1').get()
+      );
+      return NextResponse.json(
+        { bookings, settings },
+        { headers: { 'Cache-Control': 'no-store, max-age=0' } }
+      );
+    }
+
     const supabase = createSupabaseServerClient();
     const { data: authData, error: authErr } = await supabase.auth.getUser();
     if (authErr || !authData.user) {
@@ -83,6 +119,91 @@ export async function POST(req: Request) {
     );
   }
   try {
+    if (isSqliteMode()) {
+      const cust = getSqliteCustomerSession();
+      if (!cust) {
+        return NextResponse.json(
+          { error: 'Silakan login untuk mengajukan booking.' },
+          { status: 401 }
+        );
+      }
+      const body = await req.json().catch(() => ({}));
+      const customerNote = String(body?.customerNote || '').trim();
+      const { items: cartItems, feePerItem } = fetchSqliteCustomerCart(cust.id);
+      if (cartItems.length === 0) {
+        return NextResponse.json({ error: 'Keranjang kamu masih kosong.' }, { status: 400 });
+      }
+      let subtotalGoods = 0;
+      let totalFee = 0;
+      const itemRows = cartItems.map((ci) => {
+        if (!ci.product || !ci.product.active || !ci.product.is_available) {
+          throw new Error(
+            `Produk "${ci.product?.name || ci.product_id}" sedang tidak tersedia, hapus dari keranjang dulu.`
+          );
+        }
+        const qty = Math.max(1, Number(ci.qty) || 1);
+        const unitPrice = Math.max(0, Number(ci.product.sale_price) || 0);
+        subtotalGoods += unitPrice * qty;
+        totalFee += feePerItem * qty;
+        return {
+          product_id: ci.product.id,
+          product_name: ci.product.name,
+          product_image_url: ci.product.image_url,
+          variant: ci.variant || '',
+          size: ci.size || '',
+          note: ci.note || '',
+          qty_requested: qty,
+          qty_confirmed: qty,
+          unit_price: unitPrice,
+          fee_per_item: feePerItem,
+        };
+      });
+      const db = getSqliteDb();
+      const ins = db
+        .prepare(
+          `INSERT INTO bookings (
+            booking_code, customer_id, customer_name, customer_phone, customer_email,
+            status, fee_per_item, subtotal_goods, total_fee, shipping_fee, total_payable, customer_note
+          ) VALUES (?, ?, ?, ?, ?, 'pending_confirmation', ?, ?, ?, 0, ?, ?)`
+        )
+        .run(
+          generateBookingCode(),
+          cust.id,
+          cust.full_name,
+          cust.phone_normalized,
+          cust.email,
+          feePerItem,
+          subtotalGoods,
+          totalFee,
+          subtotalGoods + totalFee,
+          customerNote
+        );
+      const bookingId = Number(ins.lastInsertRowid);
+      const insItem = db.prepare(
+        `INSERT INTO booking_items (
+          booking_id, product_id, product_name, product_image_url, variant, size, note,
+          qty_requested, qty_confirmed, unit_price, fee_per_item, availability
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')`
+      );
+      for (const row of itemRows) {
+        insItem.run(
+          bookingId,
+          row.product_id,
+          row.product_name,
+          row.product_image_url,
+          row.variant,
+          row.size,
+          row.note,
+          row.qty_requested,
+          row.qty_confirmed,
+          row.unit_price,
+          row.fee_per_item
+        );
+      }
+      db.prepare('DELETE FROM cart_items WHERE customer_id = ?').run(cust.id);
+      return NextResponse.json({ booking: fetchSqliteBookingById(bookingId) }, { status: 201 });
+    }
+
     const supabase = createSupabaseServerClient();
     const { data: authData, error: authErr } = await supabase.auth.getUser();
     if (authErr || !authData.user) {

@@ -376,7 +376,7 @@ export default function MarketplacePage() {
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1.5 max-w-xl">
             <span className="inline-block bg-white/20 text-white text-[10px] sm:text-[11px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
-              Jastipbun Marketplace • @jastipbunn_
+              Jastipbunn Marketplace • @jastipbunn_
             </span>
             <h1 className="text-xl sm:text-3xl font-black tracking-tight text-white">
               {CHECKOUT_ENABLED

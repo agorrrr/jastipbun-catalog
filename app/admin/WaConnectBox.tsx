@@ -192,7 +192,7 @@ export default function WaConnectBox({
           </p>
           <ol className="list-decimal pl-5 space-y-1">
             <li>
-              Siapkan HP yang terpasang WhatsApp toko/admin Jastipbun.
+              Siapkan HP yang terpasang WhatsApp toko/admin Jastipbunn.
             </li>
             <li>
               Klik tombol <strong>Scan QR WhatsApp</strong> di atas — tunggu sebentar sampai gambar QR muncul di layar (berlaku ±50 detik).

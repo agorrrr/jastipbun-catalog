@@ -5,6 +5,10 @@ import {
   isAdminAuthenticated,
   verifyAdminCredentials,
 } from '../../../lib/admin-auth';
+import {
+  getSqliteCustomerSession,
+  isSqliteMode,
+} from '../../../lib/sqlite-db';
 import { createSupabaseServerClient } from '../../../lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
@@ -13,7 +17,7 @@ function clearAdminCookie(res: NextResponse) {
   res.cookies.set(ADMIN_COOKIE_NAME, '', {
     httpOnly: true,
     sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
+    secure: process.env.NODE_ENV === 'production' && !isSqliteMode(),
     path: '/',
     maxAge: 0,
   });
@@ -23,6 +27,11 @@ async function getActiveNonAdminCustomer(): Promise<{
   email: string;
   name: string;
 } | null> {
+  if (isSqliteMode()) {
+    const cust = getSqliteCustomerSession();
+    if (!cust) return null;
+    return { email: cust.email, name: cust.full_name || cust.email };
+  }
   try {
     const supabase = createSupabaseServerClient();
     const { data, error } = await supabase.auth.getUser();
@@ -95,7 +104,7 @@ export async function POST(req: Request) {
     res.cookies.set(ADMIN_COOKIE_NAME, token, {
       httpOnly: true,
       sameSite: 'lax',
-      secure: process.env.NODE_ENV === 'production',
+      secure: process.env.NODE_ENV === 'production' && !isSqliteMode(),
       path: '/',
       maxAge: 60 * 60 * 24 * 7,
     });

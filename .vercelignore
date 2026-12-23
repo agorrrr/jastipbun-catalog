@@ -10,3 +10,5 @@ wa-auth
 diskpart_prep.txt
 tsconfig.tsbuildinfo
 *.log
+*.zip
+installer

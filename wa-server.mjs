@@ -219,7 +219,7 @@ const QR_HTML = `<!doctype html>
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>Login WhatsApp Jastipbun</title>
+<title>Login WhatsApp Jastipbunn</title>
 <style>
   body { font-family: system-ui, sans-serif; background:#F6F3EF; color:#2A201E; display:flex; align-items:center; justify-content:center; min-height:100vh; margin:0; padding:16px; }
   .card { background:#fff; border:1px solid #EEE9E2; border-radius:16px; padding:24px; max-width:420px; width:100%; text-align:center; box-shadow:0 4px 20px rgba(0,0,0,0.06); }
@@ -233,7 +233,7 @@ const QR_HTML = `<!doctype html>
 </head>
 <body>
 <div class="card">
-  <h1>Login WhatsApp Jastipbun</h1>
+  <h1>Login WhatsApp Jastipbunn</h1>
   <p id="sub">Memuat QR Code...</p>
   <div id="qrWrap"></div>
   <div id="msg"></div>

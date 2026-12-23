@@ -1,6 +1,14 @@
+import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { ADMIN_COOKIE_NAME } from '../../../../lib/admin-auth';
 import { cleanInvisibleText, normalizePhone } from '../../../../lib/orders-parser';
+import {
+  CUSTOMER_COOKIE_NAME,
+  createCustomerSessionToken,
+  getSqliteDb,
+  hashPassword,
+  isSqliteMode,
+} from '../../../../lib/sqlite-db';
 import {
   createSupabaseAdminClient,
   createSupabaseServerClient,
@@ -39,6 +47,57 @@ export async function POST(req: Request) {
         { error: 'Password minimal 6 karakter.' },
         { status: 400 }
       );
+    }
+
+    if (isSqliteMode()) {
+      const db = getSqliteDb();
+      const dupEmail = db
+        .prepare('SELECT id FROM customers WHERE lower(email) = lower(?) LIMIT 1')
+        .get(email);
+      if (dupEmail) {
+        return NextResponse.json(
+          { error: 'Email sudah terdaftar. 1 email hanya bisa dipakai 1 akun.' },
+          { status: 409 }
+        );
+      }
+      const dupPhone = db
+        .prepare('SELECT id FROM customers WHERE phone_normalized = ? LIMIT 1')
+        .get(phoneNormalized);
+      if (dupPhone) {
+        return NextResponse.json(
+          { error: 'Nomor WhatsApp sudah terdaftar. 1 nomor HP hanya boleh 1 akun.' },
+          { status: 409 }
+        );
+      }
+      const userId = randomUUID();
+      db.prepare(
+        `INSERT INTO customers (id, full_name, email, phone_normalized, password_hash)
+         VALUES (?, ?, ?, ?, ?)`
+      ).run(userId, fullName, email, phoneNormalized, hashPassword(password));
+
+      const res = NextResponse.json({
+        user: {
+          id: userId,
+          full_name: fullName,
+          email,
+          phone_normalized: phoneNormalized,
+        },
+      });
+      res.cookies.set(CUSTOMER_COOKIE_NAME, createCustomerSessionToken(userId), {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: false,
+        path: '/',
+        maxAge: 60 * 60 * 24 * 30,
+      });
+      res.cookies.set(ADMIN_COOKIE_NAME, '', {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: false,
+        path: '/',
+        maxAge: 0,
+      });
+      return res;
     }
 
     const admin = createSupabaseAdminClient();

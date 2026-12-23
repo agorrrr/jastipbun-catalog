@@ -145,7 +145,7 @@ export default function CartListPage() {
       <div className="max-w-md mx-auto my-10 bg-white rounded-2xl border border-cream-200 p-7 text-center space-y-4 shadow-xs">
         <img
           src="/logo.jpg"
-          alt="Jastipbun"
+          alt="Jastipbunn"
           className="w-16 h-16 rounded-full mx-auto border border-rosebrand-500/40"
         />
         <div className="space-y-1">

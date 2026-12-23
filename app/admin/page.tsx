@@ -164,12 +164,12 @@ export default function AdminPage() {
         <div className="text-center space-y-2 mb-6">
           <img
             src="/logo.jpg"
-            alt="Logo Jastipbun"
+            alt="Logo Jastipbunn"
             className="w-16 h-16 rounded-full mx-auto border border-rosebrand-500/40 shadow-xs"
           />
           <h1 className="text-xl font-bold text-espresso-900">Login</h1>
           <p className="text-xs text-espresso-700/60">
-            Akses khusus pengelola Jastipbun.
+            Akses khusus pengelola Jastipbunn.
           </p>
         </div>
 
@@ -231,12 +231,12 @@ export default function AdminPage() {
             className="w-10 h-10 rounded-full border border-rosebrand-500/50 shadow-xs"
           />
           <div>
-            <h1 className="text-2xl font-bold text-espresso-900">Panel Jastipbun</h1>
+            <h1 className="text-2xl font-bold text-espresso-900">Panel Jastipbunn</h1>
             <p className="text-xs text-espresso-700/70">
               {activeTab === 'market_bookings'
                 ? 'Konfirmasi ketersediaan booking marketplace, QRIS/Rekening, dan verifikasi pembayaran.'
                 : activeTab === 'market_catalog'
-                ? 'Kelola event dan daftar produk marketplace Jastipbun (Supabase).'
+                ? 'Kelola event dan daftar produk marketplace Jastipbunn (Supabase).'
                 : activeTab === 'orders'
                 ? 'Scan Spreadsheet tiap 1 menit ke Cloud Database, Print Nota & Tagihan WhatsApp.'
                 : 'Kirim bukti refund transfer & capture resi ke WhatsApp customer.'}

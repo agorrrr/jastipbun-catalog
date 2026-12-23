@@ -139,7 +139,7 @@ export const BOOKING_STATUS_META: Record<
   paid: {
     label: 'Lunas • Diproses',
     badgeClass: 'bg-emerald-100 text-emerald-800 border border-emerald-200',
-    desc: 'Pembayaran terverifikasi lunas. Pesanan sedang diproses Jastipbun.',
+    desc: 'Pembayaran terverifikasi lunas. Pesanan sedang diproses Jastipbunn.',
   },
   rejected_empty: {
     label: 'Barang Kosong / Habis',
@@ -279,10 +279,10 @@ export function buildBookingWaMessage(params: {
   const lines: string[] = [
     `Halo Kak *${params.customerName || 'Customer'}*,`,
     availableItems.length === 0
-      ? `Mohon maaf Kak, pesanan *${params.bookingCode}* di *Jastipbun* (@jastipbunn_) semua barangnya sedang *KOSONG / HABIS*:`
+      ? `Mohon maaf Kak, pesanan *${params.bookingCode}* di *Jastipbunn* (@jastipbunn_) semua barangnya sedang *KOSONG / HABIS*:`
       : emptyItems.length > 0
-      ? `Berikut hasil cek stok pesanan *${params.bookingCode}* di *Jastipbun* (@jastipbunn_) — ada barang yang tersedia dan ada yang kosong:`
-      : `Pesanan *${params.bookingCode}* di *Jastipbun* (@jastipbunn_) *SEMUA BARANG TERSEDIA* & siap checkout pembayaran:`,
+      ? `Berikut hasil cek stok pesanan *${params.bookingCode}* di *Jastipbunn* (@jastipbunn_) — ada barang yang tersedia dan ada yang kosong:`
+      : `Pesanan *${params.bookingCode}* di *Jastipbunn* (@jastipbunn_) *SEMUA BARANG TERSEDIA* & siap checkout pembayaran:`,
     '',
   ];
 

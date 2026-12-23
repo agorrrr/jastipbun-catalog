@@ -80,7 +80,7 @@ export default function AuthModal({
           <div className="flex items-center gap-2.5">
             <img
               src="/logo.jpg"
-              alt="Jastipbun"
+              alt="Jastipbunn"
               className="w-9 h-9 rounded-full border border-rosebrand-500/40"
             />
             <div>

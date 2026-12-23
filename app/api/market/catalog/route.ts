@@ -1,4 +1,11 @@
 import { NextResponse } from 'next/server';
+import {
+  getSqliteDb,
+  isSqliteMode,
+  mapEventRow,
+  mapProductRow,
+  mapSettingsRow,
+} from '../../../lib/sqlite-db';
 import { createSupabasePublicClient } from '../../../lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
@@ -6,6 +13,27 @@ export const revalidate = 0;
 
 export async function GET() {
   try {
+    if (isSqliteMode()) {
+      const db = getSqliteDb();
+      const events = db
+        .prepare('SELECT * FROM events WHERE active = 1 ORDER BY sort_order ASC, id ASC')
+        .all()
+        .map(mapEventRow);
+      const activeIds = new Set(events.map((e) => e.id));
+      const products = db
+        .prepare('SELECT * FROM products WHERE active = 1 ORDER BY sort_order ASC, id ASC')
+        .all()
+        .map(mapProductRow)
+        .filter((p) => activeIds.has(p.event_id));
+      const settings = mapSettingsRow(
+        db.prepare('SELECT * FROM store_settings WHERE id = 1').get()
+      );
+      return NextResponse.json(
+        { events, products, settings },
+        { headers: { 'Cache-Control': 'no-store, max-age=0' } }
+      );
+    }
+
     const supabase = createSupabasePublicClient();
 
     const [{ data: events, error: evErr }, { data: products, error: prodErr }, { data: settings }] =

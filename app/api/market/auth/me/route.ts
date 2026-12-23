@@ -1,10 +1,15 @@
 import { NextResponse } from 'next/server';
+import { getSqliteCustomerSession, isSqliteMode } from '../../../../lib/sqlite-db';
 import { createSupabaseServerClient } from '../../../../lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
+    if (isSqliteMode()) {
+      return NextResponse.json({ user: getSqliteCustomerSession() });
+    }
+
     const supabase = createSupabaseServerClient();
     const { data: authData, error } = await supabase.auth.getUser();
     if (error || !authData.user) {

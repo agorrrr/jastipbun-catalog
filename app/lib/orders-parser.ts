@@ -9,8 +9,8 @@ export const DEFAULT_ORDER_SETTINGS: OrderSettings = {
   sheetUrl: DEFAULT_SHEET_URL,
   autoSyncEnabled: true,
   defaultFeePerItem: DEFAULT_FLAT_FEE,
-  bankInfo: 'Silakan konfirmasi rekening pembayaran ke Admin Jastipbun',
-  footerNote: 'Terima kasih sudah jastip di Jastipbun (@jastipbunn_)',
+  bankInfo: 'Silakan konfirmasi rekening pembayaran ke Admin Jastipbunn',
+  footerNote: 'Terima kasih sudah jastip di Jastipbunn (@jastipbunn_)',
   waGatewayUrl: '',
   waGatewayToken: '',
 };
@@ -243,7 +243,7 @@ export function formatWaInvoiceMessage(
   const lines: string[] = [];
 
   lines.push(`Halo Kak *${order.customerName}*,`);
-  lines.push(`Berikut nota tagihan jastip *Jastipbun* (@jastipbunn_):`);
+  lines.push(`Berikut nota tagihan jastip *Jastipbunn* (@jastipbunn_):`);
   lines.push('');
 
   order.items.forEach((item, idx) => {
@@ -304,7 +304,7 @@ export function formatRefundMessage(customerName: string, amount = 0): string {
   const name = customerName.trim() || 'Kak';
   const lines = [
     `Halo Kak *${name}*,`,
-    `Dana refund jastip *Jastipbun* (@jastipbunn_) sudah kami transfer kembali ya.`,
+    `Dana refund jastip *Jastipbunn* (@jastipbunn_) sudah kami transfer kembali ya.`,
   ];
   if (amount > 0) {
     lines.push(`Nominal Refund : *${formatRupiah(amount)}*`);

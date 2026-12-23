@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { isAdminAuthenticated } from '../../../../lib/admin-auth';
+import { getSqliteDb, isSqliteMode, mapBookingRow } from '../../../../lib/sqlite-db';
 import { createSupabaseAdminClient } from '../../../../lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
@@ -11,6 +12,23 @@ export async function GET() {
   }
 
   try {
+    if (isSqliteMode()) {
+      const db = getSqliteDb();
+      const rows = db
+        .prepare('SELECT * FROM bookings ORDER BY created_at DESC, id DESC')
+        .all();
+      const bookings = rows.map((r) => {
+        const items = db
+          .prepare('SELECT * FROM booking_items WHERE booking_id = ? ORDER BY id ASC')
+          .all(Number(r.id));
+        return mapBookingRow(r, items, true);
+      });
+      return NextResponse.json(
+        { bookings },
+        { headers: { 'Cache-Control': 'no-store, max-age=0' } }
+      );
+    }
+
     const admin = createSupabaseAdminClient();
     const { data: bookings, error } = await admin
       .from('bookings')

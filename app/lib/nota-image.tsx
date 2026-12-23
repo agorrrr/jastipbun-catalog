@@ -128,7 +128,7 @@ export async function renderNotaPngBuffer(
               )}
               <div style={{ display: 'flex', flexDirection: 'column' }}>
                 <span style={{ fontSize: '24px', fontWeight: 800, color: '#2A201E' }}>
-                  JASTIPBUN
+                  JASTIPBUNN
                 </span>
                 <span style={{ fontSize: '13px', color: '#A4606C', fontWeight: 600 }}>
                   @jastipbunn_ | Nota Tagihan Jastip

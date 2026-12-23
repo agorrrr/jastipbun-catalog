@@ -801,7 +801,7 @@ export default function OrdersManager() {
                   onChange={(e) =>
                     setSettingsDraft((s) => ({ ...s, bankInfo: e.target.value }))
                   }
-                  placeholder="Contoh: BCA 1234567890 a.n. Jastipbun"
+                  placeholder="Contoh: BCA 1234567890 a.n. Jastipbunn"
                   className="w-full text-xs border border-cream-300 rounded-lg px-3 py-2 bg-cream-50/50 focus:outline-none focus:ring-2 focus:ring-rosebrand-500"
                 />
               </div>
@@ -1441,7 +1441,7 @@ export default function OrdersManager() {
               }`}
             >
               <div className="text-center border-b border-dashed border-gray-400 pb-2">
-                <p className="font-black text-base tracking-wide">JASTIPBUN</p>
+                <p className="font-black text-base tracking-wide">JASTIPBUNN</p>
                 <p className="text-[11px]">@jastipbunn_ | Nota Tagihan Jastip</p>
               </div>
 
