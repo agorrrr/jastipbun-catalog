@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "redirects": [
+    {
+      "source": "/(.*)",
+      "destination": "https://jastipbunn-catalog.jastipbunn.workers.dev/$1",
+      "permanent": true
+    }
+  ]
+}
