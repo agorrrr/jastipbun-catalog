@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { WASocket } from '@whiskeysockets/baileys';
 import { getLocalDataDir } from './orders-store';
+import { isServerlessRuntime } from './runtime';
 import {
   clearCloudWaAuth,
   downloadCloudWaAuthToDir,
@@ -64,13 +65,13 @@ export function getWaState(): WaPublicState {
     user: wa.user,
     error: wa.error,
     hasSavedAuth: hasSavedAuth(),
-    isVercel: Boolean(process.env.VERCEL),
+    isVercel: isServerlessRuntime(),
   };
 }
 
 export async function ensureWaAutoConnect(): Promise<WaPublicState> {
   if (
-    !process.env.VERCEL &&
+    !isServerlessRuntime() &&
     wa.status === 'close' &&
     !wa.connectingLock &&
     !wa.manualStop &&

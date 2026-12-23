@@ -1,0 +1,21 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "jastipbunn-catalog",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-23",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "vars": {
+    "CLOUDFLARE_WORKERS": "true",
+    "NEXT_PUBLIC_CHECKOUT_ENABLED": "false"
+  }
+}

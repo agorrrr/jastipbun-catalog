@@ -1,9 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import satori from 'satori';
-import { Resvg } from '@resvg/resvg-js';
 import type { OrderRecord, OrderSettings } from './types';
 import { computeOrderTotals, formatRupiah } from './orders-parser';
+import { isCloudflareRuntime } from './runtime';
 
 let cachedLogoDataUrl: string | null | undefined;
 let cachedFontData: Buffer | undefined;
@@ -413,5 +413,11 @@ export async function renderNotaPngBuffer(
     }
   );
 
+  if (isCloudflareRuntime()) {
+    throw new Error(
+      'Render nota PNG (@resvg/resvg-js) tidak didukung di Cloudflare Workers. Gunakan WA Gateway eksternal (wa-server.mjs) atau tombol cetak browser.'
+    );
+  }
+  const { Resvg } = await import('@resvg/resvg-js');
   return Buffer.from(new Resvg(svg).render().asPng());
 }

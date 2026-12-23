@@ -10,3 +10,6 @@ out
 local-data/
 wa-auth/
 jastipbun-app.zip
+.open-next/
+.wrangler/
+.dev.vars*

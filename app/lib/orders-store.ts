@@ -4,11 +4,8 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { list, put } from '@vercel/blob';
 import { getGistConfig, readGistFile, writeGistFile } from './cloud-gist.mjs';
-import {
-  isSqliteMode,
-  readOrdersFromSqlite,
-  writeOrdersToSqlite,
-} from './sqlite-db';
+import { isSqliteMode, readOrdersFromSqlite, writeOrdersToSqlite } from './sqlite-db';
+import { isServerlessRuntime } from './runtime';
 import type { OrderRecord, OrderSettings, OrdersDb } from './types';
 import {
   DEFAULT_FLAT_FEE,
@@ -45,7 +42,7 @@ function useBlobStorage(): boolean {
 }
 
 export function getLocalDataDir(): string {
-  if (process.env.VERCEL) {
+  if (isServerlessRuntime()) {
     return path.join(os.tmpdir(), 'jastipbun-local-data');
   }
   return path.join(process.cwd(), 'local-data');
@@ -309,7 +306,7 @@ export async function syncOrdersFromSpreadsheet(): Promise<{
 }
 
 export function ensureAutoSyncStarted() {
-  if (process.env.VERCEL) return;
+  if (isServerlessRuntime()) return;
   if (runtime.timer) return;
 
   runtime.timer = setInterval(async () => {

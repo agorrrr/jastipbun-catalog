@@ -1,5 +1,6 @@
 import { normalizePhone } from './orders-parser';
 import { readOrdersDb } from './orders-store';
+import { isServerlessRuntime } from './runtime';
 import type { OrderSettings } from './types';
 import { getWaState, sendInvoicesViaCloudAuth, sendWhatsAppText } from './wa-baileys';
 import { getCloudWaMeta } from './wa-cloud-auth';
@@ -49,7 +50,7 @@ export async function dispatchWaMessage(params: {
   const db = await readOrdersDb();
   const gw = getGatewayConfig(db.settings);
 
-  if (!gw.enabled && process.env.VERCEL) {
+  if (!gw.enabled && isServerlessRuntime()) {
     const cloudMeta = await getCloudWaMeta();
     if (!cloudMeta) {
       throw new Error('Cache login WhatsApp belum ada di cloud.');
