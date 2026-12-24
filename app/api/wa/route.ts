@@ -27,8 +27,10 @@ export async function GET() {
   if (!isAdminAuthenticated()) {
     return NextResponse.json({ error: 'Akses admin diperlukan.' }, { status: 401 });
   }
-  const db = await readOrdersDb();
-  const gw = getGatewayConfig(db.settings);
+  const db = await readOrdersDb().catch(() => null);
+  const gw = db
+    ? getGatewayConfig(db.settings)
+    : { url: '', token: '', enabled: false };
 
   if (gw.enabled) {
     try {

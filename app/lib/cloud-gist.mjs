@@ -39,6 +39,7 @@ export async function readGistFile(filename) {
     headers: {
       Authorization: `Bearer ${token}`,
       Accept: 'application/vnd.github+json',
+      'User-Agent': 'jastipbunn-catalog',
     },
     cache: 'no-store',
   });
@@ -52,7 +53,10 @@ export async function readGistFile(filename) {
 
   if (entry.truncated && entry.raw_url) {
     const rawRes = await fetch(entry.raw_url, {
-      headers: { Authorization: `Bearer ${token}` },
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'User-Agent': 'jastipbunn-catalog',
+      },
       cache: 'no-store',
     });
     if (!rawRes.ok) {
@@ -87,6 +91,7 @@ export async function writeGistFile(filename, content) {
     headers: {
       Authorization: `Bearer ${token}`,
       Accept: 'application/vnd.github+json',
+      'User-Agent': 'jastipbunn-catalog',
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(body),
