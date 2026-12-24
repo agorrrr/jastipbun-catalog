@@ -1,6 +1,6 @@
 import { normalizePhone } from './orders-parser';
 import { readOrdersDb } from './orders-store';
-import { isServerlessRuntime } from './runtime';
+import { isCloudflareRuntime, isServerlessRuntime } from './runtime';
 import type { OrderSettings } from './types';
 import { getWaState, sendInvoicesViaCloudAuth, sendWhatsAppText } from './wa-baileys';
 import { getCloudWaMeta } from './wa-cloud-auth';
@@ -49,6 +49,12 @@ export async function dispatchWaMessage(params: {
 
   const db = await readOrdersDb();
   const gw = getGatewayConfig(db.settings);
+
+  if (!gw.enabled && isCloudflareRuntime()) {
+    throw new Error(
+      'Kirim otomatis Baileys tidak bisa jalan langsung di Cloudflare Workers. Solusi: isi URL Server Baileys Eksternal (wa-server.mjs) di tab Orderan Sheet & WA, gunakan Vercel (jastipbun-catalog.vercel.app/admin), atau klik "Buka WA Web (wa.me)".'
+    );
+  }
 
   if (!gw.enabled && isServerlessRuntime()) {
     const cloudMeta = await getCloudWaMeta();
