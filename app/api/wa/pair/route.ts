@@ -4,6 +4,7 @@ import path from 'node:path';
 import type { WASocket } from '@whiskeysockets/baileys';
 import { isAdminAuthenticated } from '../../../lib/admin-auth';
 import { getLocalDataDir } from '../../../lib/orders-store';
+import { isCloudflareRuntime, isServerlessRuntime } from '../../../lib/runtime';
 import { uploadWaAuthDirToCloud } from '../../../lib/wa-cloud-auth';
 
 export const runtime = 'nodejs';
@@ -16,6 +17,21 @@ export async function GET(req: Request) {
     return new Response(JSON.stringify({ error: 'Akses admin diperlukan.' }), {
       status: 401,
       headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  if (isCloudflareRuntime()) {
+    const encoder = new TextEncoder();
+    const payload = {
+      error:
+        'Scan QR langsung di Cloudflare Workers tidak didukung (runtime serverless tidak mendukung socket & file WASM Baileys). Solusi: jalankan `npm run wa-server` di PC/VPS/Railway, lalu isi URL Server Baileys Eksternal di menu Pengaturan Orderan — atau pakai tombol kirim via WA Web (wa.me).',
+    };
+    return new Response(`event: error\ndata: ${JSON.stringify(payload)}\n\n`, {
+      status: 200,
+      headers: {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache, no-transform',
+      },
     });
   }
 
@@ -165,7 +181,7 @@ export async function GET(req: Request) {
               };
 
               // When running locally, also mirror into local wa-auth dir
-              if (!process.env.VERCEL) {
+              if (!isServerlessRuntime()) {
                 try {
                   const localDir = path.join(getLocalDataDir(), 'wa-auth');
                   fs.mkdirSync(localDir, { recursive: true });

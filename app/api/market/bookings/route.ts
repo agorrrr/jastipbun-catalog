@@ -2,6 +2,12 @@ import { randomBytes } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { CHECKOUT_ENABLED } from '../../../lib/market-types';
 import {
+  buildMidtransOrderId,
+  createMidtransSnapTransaction,
+  getMidtransConfig,
+  getMidtransPublicConfig,
+} from '../../../lib/midtrans';
+import {
   fetchSqliteBookingById,
   fetchSqliteCustomerCart,
   getSqliteCustomerSession,
@@ -52,7 +58,7 @@ export async function GET() {
         db.prepare('SELECT * FROM store_settings WHERE id = 1').get()
       );
       return NextResponse.json(
-        { bookings, settings },
+        { bookings, settings, midtrans: getMidtransPublicConfig() },
         { headers: { 'Cache-Control': 'no-store, max-age=0' } }
       );
     }
@@ -102,7 +108,7 @@ export async function GET() {
     );
 
     return NextResponse.json(
-      { bookings: withSignedUrls, settings },
+      { bookings: withSignedUrls, settings, midtrans: getMidtransPublicConfig() },
       { headers: { 'Cache-Control': 'no-store, max-age=0' } }
     );
   } catch (err: unknown) {
@@ -129,6 +135,7 @@ export async function POST(req: Request) {
       }
       const body = await req.json().catch(() => ({}));
       const customerNote = String(body?.customerNote || '').trim();
+      const directCheckout = Boolean(body?.directCheckout);
       const { items: cartItems, feePerItem } = fetchSqliteCustomerCart(cust.id);
       if (cartItems.length === 0) {
         return NextResponse.json({ error: 'Keranjang kamu masih kosong.' }, { status: 400 });
@@ -143,8 +150,12 @@ export async function POST(req: Request) {
         }
         const qty = Math.max(1, Number(ci.qty) || 1);
         const unitPrice = Math.max(0, Number(ci.product.sale_price) || 0);
+        const itemFee =
+          ci.product.fee_per_item === 0
+            ? 0
+            : Number(ci.product.fee_per_item ?? feePerItem);
         subtotalGoods += unitPrice * qty;
-        totalFee += feePerItem * qty;
+        totalFee += itemFee * qty;
         return {
           product_id: ci.product.id,
           product_name: ci.product.name,
@@ -155,16 +166,18 @@ export async function POST(req: Request) {
           qty_requested: qty,
           qty_confirmed: qty,
           unit_price: unitPrice,
-          fee_per_item: feePerItem,
+          fee_per_item: itemFee,
         };
       });
       const db = getSqliteDb();
+      const initialStatus = directCheckout ? 'approved_unpaid' : 'pending_confirmation';
+      const initialAvail = directCheckout ? 'available' : 'pending';
       const ins = db
         .prepare(
           `INSERT INTO bookings (
             booking_code, customer_id, customer_name, customer_phone, customer_email,
-            status, fee_per_item, subtotal_goods, total_fee, shipping_fee, total_payable, customer_note
-          ) VALUES (?, ?, ?, ?, ?, 'pending_confirmation', ?, ?, ?, 0, ?, ?)`
+            status, fee_per_item, subtotal_goods, total_fee, shipping_fee, total_payable, customer_note, approved_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`
         )
         .run(
           generateBookingCode(),
@@ -172,18 +185,20 @@ export async function POST(req: Request) {
           cust.full_name,
           cust.phone_normalized,
           cust.email,
+          initialStatus,
           feePerItem,
           subtotalGoods,
           totalFee,
           subtotalGoods + totalFee,
-          customerNote
+          customerNote,
+          directCheckout ? new Date().toISOString() : null
         );
       const bookingId = Number(ins.lastInsertRowid);
       const insItem = db.prepare(
         `INSERT INTO booking_items (
           booking_id, product_id, product_name, product_image_url, variant, size, note,
           qty_requested, qty_confirmed, unit_price, fee_per_item, availability
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')`
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       );
       for (const row of itemRows) {
         insItem.run(
@@ -197,11 +212,39 @@ export async function POST(req: Request) {
           row.qty_requested,
           row.qty_confirmed,
           row.unit_price,
-          row.fee_per_item
+          row.fee_per_item,
+          initialAvail
         );
       }
       db.prepare('DELETE FROM cart_items WHERE customer_id = ?').run(cust.id);
-      return NextResponse.json({ booking: fetchSqliteBookingById(bookingId) }, { status: 201 });
+      const createdBooking = fetchSqliteBookingById(bookingId);
+      let midtransPayload: Record<string, unknown> | undefined;
+      if (directCheckout && createdBooking) {
+        const mtCfg = getMidtransConfig();
+        if (mtCfg.enabled) {
+          const orderId = buildMidtransOrderId(createdBooking.booking_code);
+          const snap = await createMidtransSnapTransaction({
+            orderId,
+            grossAmount: Number(createdBooking.total_payable),
+            customerName: createdBooking.customer_name || '',
+            customerEmail: createdBooking.customer_email || '',
+            customerPhone: createdBooking.customer_phone || '',
+            itemName: `Jastipbunn ${createdBooking.booking_code}`,
+          });
+          midtransPayload = {
+            token: snap.token,
+            redirectUrl: snap.redirect_url,
+            orderId,
+            clientKey: mtCfg.clientKey,
+            snapJsUrl: mtCfg.snapJsUrl,
+            isProduction: mtCfg.isProduction,
+          };
+        }
+      }
+      return NextResponse.json(
+        { booking: createdBooking, midtrans: midtransPayload },
+        { status: 201 }
+      );
     }
 
     const supabase = createSupabaseServerClient();
@@ -215,6 +258,7 @@ export async function POST(req: Request) {
 
     const body = await req.json().catch(() => ({}));
     const customerNote = String(body?.customerNote || '').trim();
+    const directCheckout = Boolean(body?.directCheckout);
     const userId = authData.user.id;
     const admin = createSupabaseAdminClient();
 
@@ -228,7 +272,7 @@ export async function POST(req: Request) {
         admin
           .from('cart_items')
           .select(
-            'id, product_id, variant, size, note, qty, product:products(id, name, sale_price, image_url, active, is_available)'
+            'id, product_id, variant, size, note, qty, product:products(id, name, sale_price, fee_per_item, image_url, active, is_available)'
           )
           .eq('customer_id', userId)
           .order('id', { ascending: true }),
@@ -260,8 +304,10 @@ export async function POST(req: Request) {
       }
       const qty = Math.max(1, Number(ci.qty) || 1);
       const unitPrice = Math.max(0, Number(prod.sale_price) || 0);
+      const itemFee =
+        prod.fee_per_item === 0 ? 0 : Number(prod.fee_per_item ?? feePerItem);
       subtotalGoods += unitPrice * qty;
-      totalFee += feePerItem * qty;
+      totalFee += itemFee * qty;
 
       return {
         product_id: prod.id,
@@ -273,8 +319,8 @@ export async function POST(req: Request) {
         qty_requested: qty,
         qty_confirmed: qty,
         unit_price: unitPrice,
-        fee_per_item: feePerItem,
-        availability: 'pending',
+        fee_per_item: itemFee,
+        availability: directCheckout ? 'available' : 'pending',
       };
     });
 
@@ -294,7 +340,8 @@ export async function POST(req: Request) {
         customer_name: custName,
         customer_phone: custPhone,
         customer_email: custEmail,
-        status: 'pending_confirmation',
+        status: directCheckout ? 'approved_unpaid' : 'pending_confirmation',
+        approved_at: directCheckout ? new Date().toISOString() : null,
         fee_per_item: feePerItem,
         subtotal_goods: subtotalGoods,
         total_fee: totalFee,
@@ -306,7 +353,7 @@ export async function POST(req: Request) {
       .single();
 
     if (bookErr || !booking) {
-      throw bookErr || new Error('Gagal membuat booking.');
+      throw bookErr || new Error('Gagal membuat pesanan.');
     }
 
     const { error: itemsErr } = await admin
@@ -326,7 +373,34 @@ export async function POST(req: Request) {
       .eq('id', booking.id)
       .single();
 
-    return NextResponse.json({ booking: fullBooking }, { status: 201 });
+    let midtransPayload: Record<string, unknown> | undefined;
+    if (directCheckout && fullBooking) {
+      const mtCfg = getMidtransConfig();
+      if (mtCfg.enabled) {
+        const orderId = buildMidtransOrderId(fullBooking.booking_code);
+        const snap = await createMidtransSnapTransaction({
+          orderId,
+          grossAmount: Number(fullBooking.total_payable),
+          customerName: fullBooking.customer_name || '',
+          customerEmail: fullBooking.customer_email || '',
+          customerPhone: fullBooking.customer_phone || '',
+          itemName: `Jastipbunn ${fullBooking.booking_code}`,
+        });
+        midtransPayload = {
+          token: snap.token,
+          redirectUrl: snap.redirect_url,
+          orderId,
+          clientKey: mtCfg.clientKey,
+          snapJsUrl: mtCfg.snapJsUrl,
+          isProduction: mtCfg.isProduction,
+        };
+      }
+    }
+
+    return NextResponse.json(
+      { booking: fullBooking, midtrans: midtransPayload },
+      { status: 201 }
+    );
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Gagal membuat booking.';
     return NextResponse.json({ error: msg }, { status: 400 });

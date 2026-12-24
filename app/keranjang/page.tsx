@@ -2,18 +2,23 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import AuthModal from '../components/AuthModal';
 import { formatRupiah } from '../lib/orders-parser';
+import { loadMidtransSnapScript } from '../lib/midtrans-client';
 import {
+  CHECKOUT_ENABLED,
   ORDER_FORM_URL,
   buildCartListText,
   calcCartSummary,
+  getItemFee,
   parseStockReadyMap,
   type CartItem,
   type CustomerProfile,
 } from '../lib/market-types';
 
 export default function CartListPage() {
+  const router = useRouter();
   const [customer, setCustomer] = useState<CustomerProfile | null>(null);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [flatFee, setFlatFee] = useState(15000);
@@ -21,6 +26,7 @@ export default function CartListPage() {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [busyItemId, setBusyItemId] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
+  const [checkingOut, setCheckingOut] = useState(false);
 
   const loadCart = useCallback(async () => {
     const res = await fetch('/api/market/cart', { cache: 'no-store' });
@@ -124,6 +130,61 @@ export default function CartListPage() {
     }
     setCopied(true);
     setTimeout(() => setCopied(false), 3000);
+  }
+
+  async function handleDirectCheckout() {
+    if (!customer) {
+      setAuthModalOpen(true);
+      return;
+    }
+    if (cart.length === 0) return;
+    setCheckingOut(true);
+    try {
+      const res = await fetch('/api/market/bookings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ directCheckout: true }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        alert(data.error || 'Gagal memproses checkout.');
+        return;
+      }
+      setCart([]);
+      const bookingId = data.booking?.id;
+      const mt = data.midtrans;
+      if (mt?.token && mt?.snapJsUrl && mt?.clientKey) {
+        const ready = await loadMidtransSnapScript(mt.snapJsUrl, mt.clientKey);
+        const finishSync = async () => {
+          if (bookingId && mt.orderId) {
+            await fetch(`/api/market/bookings/${bookingId}/midtrans`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: 'sync', orderId: mt.orderId }),
+            }).catch(() => {});
+          }
+          router.push('/akun');
+        };
+        if (ready && window.snap?.pay) {
+          window.snap.pay(mt.token, {
+            onSuccess: () => void finishSync(),
+            onPending: () => void finishSync(),
+            onError: () => {
+              alert('Pembayaran gagal atau dibatalkan. Kamu bisa lanjut bayar dari menu Pesanan Saya.');
+              router.push('/akun');
+            },
+            onClose: () => void finishSync(),
+          });
+          return;
+        }
+        if (mt.redirectUrl) {
+          window.open(mt.redirectUrl, '_blank', 'noopener,noreferrer');
+        }
+      }
+      router.push('/akun');
+    } finally {
+      setCheckingOut(false);
+    }
   }
 
   async function handleLogout() {
@@ -251,9 +312,10 @@ export default function CartListPage() {
             {cart.map((item, idx) => {
               const prod = item.product;
               const unitPrice = Number(prod?.sale_price || 0);
-              const perItemTotal = unitPrice + flatFee;
+              const itemFee = getItemFee(item.product, flatFee);
+              const perItemTotal = unitPrice + itemFee;
               const rowGoods = unitPrice * item.qty;
-              const rowFee = flatFee * item.qty;
+              const rowFee = itemFee * item.qty;
               const rowTotal = perItemTotal * item.qty;
               const isBusy = busyItemId === item.id;
 
@@ -390,7 +452,7 @@ export default function CartListPage() {
                     <div className="text-[11px] text-espresso-700/90 space-y-0.5 pt-0.5">
                       <p>
                         Harga barang: <strong>{formatRupiah(unitPrice)}</strong> + Fee jastip:{' '}
-                        <strong>{formatRupiah(flatFee)}</strong> ={' '}
+                        <strong>{formatRupiah(itemFee)}</strong> ={' '}
                         <strong className="text-espresso-900">
                           {formatRupiah(perItemTotal)} / pcs
                         </strong>
@@ -492,6 +554,18 @@ export default function CartListPage() {
               </div>
 
               <div className="space-y-2 pt-2 border-t border-cream-200">
+                {CHECKOUT_ENABLED && (
+                  <button
+                    type="button"
+                    disabled={checkingOut}
+                    onClick={() => void handleDirectCheckout()}
+                    className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs sm:text-sm font-bold shadow-xs transition"
+                  >
+                    {checkingOut
+                      ? 'Membuka Pembayaran QRIS...'
+                      : `Checkout & Bayar QRIS (${summary.totalQty} Item)`}
+                  </button>
+                )}
                 <a
                   href={ORDER_FORM_URL}
                   target="_blank"

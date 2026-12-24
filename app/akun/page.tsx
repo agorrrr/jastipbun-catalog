@@ -21,10 +21,34 @@ type FilterStatus =
   | 'payment_submitted'
   | 'paid';
 
+interface MidtransPublicConfig {
+  enabled: boolean;
+  isProduction: boolean;
+  clientKey: string;
+  snapJsUrl: string;
+}
+
+declare global {
+  interface Window {
+    snap?: {
+      pay: (
+        token: string,
+        callbacks?: {
+          onSuccess?: (result: unknown) => void;
+          onPending?: (result: unknown) => void;
+          onError?: (result: unknown) => void;
+          onClose?: () => void;
+        }
+      ) => void;
+    };
+  }
+}
+
 export default function CustomerAccountPage() {
   const [customer, setCustomer] = useState<CustomerProfile | null>(null);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [settings, setSettings] = useState<StoreSettings | null>(null);
+  const [midtrans, setMidtrans] = useState<MidtransPublicConfig | null>(null);
   const [loading, setLoading] = useState(true);
   const [filterStatus, setFilterStatus] = useState<FilterStatus>('all');
   const [authModalOpen, setAuthModalOpen] = useState(false);
@@ -35,6 +59,7 @@ export default function CustomerAccountPage() {
   const [proofDataUrl, setProofDataUrl] = useState('');
   const [proofName, setProofName] = useState('');
   const [submittingPay, setSubmittingPay] = useState(false);
+  const [startingMidtrans, setStartingMidtrans] = useState(false);
   const proofFileRef = useRef<HTMLInputElement>(null);
 
   const loadAccountAndBookings = useCallback(async () => {
@@ -54,11 +79,75 @@ export default function CustomerAccountPage() {
         const bookData = await bookRes.json();
         setBookings(bookData.bookings || []);
         if (bookData.settings) setSettings(bookData.settings);
+        if (bookData.midtrans) setMidtrans(bookData.midtrans);
       }
     } finally {
       setLoading(false);
     }
   }, []);
+
+  useEffect(() => {
+    if (!midtrans?.enabled || !midtrans.clientKey || !midtrans.snapJsUrl) return;
+    const existing = document.getElementById('midtrans-snap-script') as HTMLScriptElement | null;
+    if (existing) return;
+    const s = document.createElement('script');
+    s.id = 'midtrans-snap-script';
+    s.src = midtrans.snapJsUrl;
+    s.setAttribute('data-client-key', midtrans.clientKey);
+    s.async = true;
+    document.body.appendChild(s);
+  }, [midtrans]);
+
+  async function syncMidtransStatus(bookingId: number, orderId: string) {
+    try {
+      const res = await fetch(`/api/market/bookings/${bookingId}/midtrans`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'sync', orderId }),
+      });
+      const data = await res.json().catch(() => ({}));
+      await loadAccountAndBookings();
+      if (data.paid) {
+        setPayTarget(null);
+        alert('Pembayaran Midtrans berhasil & status otomatis Lunas!');
+      } else if (data.status === 'pending') {
+        alert('Menunggu pembayaran selesai. Setelah dibayar, status akan terupdate otomatis.');
+      }
+    } catch {
+      await loadAccountAndBookings();
+    }
+  }
+
+  async function handlePayWithMidtrans(booking: Booking) {
+    setStartingMidtrans(true);
+    try {
+      const res = await fetch(`/api/market/bookings/${booking.id}/midtrans`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'create' }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.token) {
+        alert(data.error || 'Gagal membuka pembayaran Midtrans.');
+        return;
+      }
+
+      if (window.snap?.pay) {
+        window.snap.pay(data.token, {
+          onSuccess: () => void syncMidtransStatus(booking.id, data.orderId),
+          onPending: () => void syncMidtransStatus(booking.id, data.orderId),
+          onError: () => alert('Pembayaran Midtrans gagal atau dibatalkan.'),
+          onClose: () => void syncMidtransStatus(booking.id, data.orderId),
+        });
+      } else if (data.redirectUrl) {
+        window.open(data.redirectUrl, '_blank', 'noopener,noreferrer');
+      } else {
+        alert('Script Midtrans belum siap. Silakan muat ulang halaman lalu coba lagi.');
+      }
+    } finally {
+      setStartingMidtrans(false);
+    }
+  }
 
   useEffect(() => {
     void loadAccountAndBookings();
@@ -507,6 +596,32 @@ export default function CustomerAccountPage() {
                 Tutup
               </button>
             </div>
+
+            {/* Midtrans Instant Checkout (QRIS / GoPay / VA) */}
+            {midtrans?.enabled && (
+              <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-extrabold text-emerald-900">
+                      Bayar Otomatis (Midtrans {midtrans.isProduction ? '' : 'Sandbox'})
+                    </p>
+                    <p className="text-[11px] text-emerald-800/80">
+                      QRIS, GoPay, ShopeePay, dan Virtual Account. Status otomatis Lunas tanpa upload bukti.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={startingMidtrans}
+                  onClick={() => void handlePayWithMidtrans(payTarget)}
+                  className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs sm:text-sm font-bold rounded-xl shadow-xs transition"
+                >
+                  {startingMidtrans
+                    ? 'Membuka Pembayaran Midtrans...'
+                    : 'Bayar Otomatis via Midtrans (QRIS / VA) →'}
+                </button>
+              </div>
+            )}
 
             {/* Payment Method Tabs */}
             <div className="grid grid-cols-2 gap-2 bg-cream-100 p-1 rounded-xl">

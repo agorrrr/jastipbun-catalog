@@ -3,6 +3,7 @@ import { isAdminAuthenticated } from '../../lib/admin-auth';
 import { renderNotaPngBuffer } from '../../lib/nota-image';
 import { formatWaInvoiceMessage } from '../../lib/orders-parser';
 import { readOrdersDb, updateOrderRecord } from '../../lib/orders-store';
+import { isCloudflareRuntime, isServerlessRuntime } from '../../lib/runtime';
 import {
   connectWhatsApp,
   disconnectWhatsApp,
@@ -40,7 +41,8 @@ export async function GET() {
           error: remote.error,
           hasSavedAuth: Boolean(remote.hasSavedAuth),
           hasGateway: true,
-          isVercel: Boolean(process.env.VERCEL),
+          isVercel: isServerlessRuntime(),
+          isCloudflare: isCloudflareRuntime(),
         },
         { headers: { 'Cache-Control': 'no-store, max-age=0' } }
       );
@@ -51,15 +53,17 @@ export async function GET() {
           error: err instanceof Error ? err.message : 'Gagal konek ke Server Baileys Eksternal',
           hasSavedAuth: false,
           hasGateway: true,
-          isVercel: Boolean(process.env.VERCEL),
+          isVercel: isServerlessRuntime(),
+          isCloudflare: isCloudflareRuntime(),
         },
         { headers: { 'Cache-Control': 'no-store, max-age=0' } }
       );
     }
   }
 
-  if (process.env.VERCEL) {
-    const cloudMeta = await getCloudWaMeta();
+  if (isServerlessRuntime()) {
+    const isCf = isCloudflareRuntime();
+    const cloudMeta = isCf ? null : await getCloudWaMeta().catch(() => null);
     return NextResponse.json(
       {
         status: cloudMeta ? 'open' : 'close',
@@ -69,6 +73,7 @@ export async function GET() {
         hasSavedAuth: Boolean(cloudMeta),
         hasGateway: false,
         isVercel: true,
+        isCloudflare: isCf,
       },
       { headers: { 'Cache-Control': 'no-store, max-age=0' } }
     );

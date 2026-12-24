@@ -8,9 +8,9 @@
     "start": "next start",
     "test": "node test-order.js",
     "wa-server": "node wa-server.mjs",
-    "cf:build": "node -e \"process.env.CF_BUILD='1'; const {execSync}=require('child_process'); execSync('npx opennextjs-cloudflare build',{stdio:'inherit',env:process.env})\"",
-    "cf:preview": "node -e \"process.env.CF_BUILD='1'; const {execSync}=require('child_process'); execSync('npx opennextjs-cloudflare build && npx opennextjs-cloudflare preview',{stdio:'inherit',env:process.env})\"",
-    "cf:deploy": "node -e \"process.env.CF_BUILD='1'; const {execSync}=require('child_process'); execSync('npx opennextjs-cloudflare build && npx opennextjs-cloudflare deploy',{stdio:'inherit',env:process.env})\""
+    "cf:build": "node -e \"process.env.CF_BUILD='1'; process.env.NEXT_PUBLIC_CHECKOUT_ENABLED='false'; const {execSync}=require('child_process'); execSync('npx opennextjs-cloudflare build',{stdio:'inherit',env:process.env})\"",
+    "cf:preview": "node -e \"process.env.CF_BUILD='1'; process.env.NEXT_PUBLIC_CHECKOUT_ENABLED='false'; const {execSync}=require('child_process'); execSync('npx opennextjs-cloudflare build && npx opennextjs-cloudflare preview',{stdio:'inherit',env:process.env})\"",
+    "cf:deploy": "node -e \"process.env.CF_BUILD='1'; process.env.NEXT_PUBLIC_CHECKOUT_ENABLED='false'; const {execSync}=require('child_process'); execSync('npx opennextjs-cloudflare build && npx opennextjs-cloudflare deploy',{stdio:'inherit',env:process.env})\""
   },
   "dependencies": {
     "@resvg/resvg-js": "^2.6.2",

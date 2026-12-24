@@ -153,6 +153,15 @@ export const BOOKING_STATUS_META: Record<
   },
 };
 
+export function getItemFee(
+  product: Pick<MarketProduct, 'fee_per_item'> | undefined | null,
+  flatFee: number
+): number {
+  if (product && product.fee_per_item === 0) return 0;
+  if (product && product.fee_per_item != null) return Math.max(0, Number(product.fee_per_item));
+  return Math.max(0, Number(flatFee) || 0);
+}
+
 export function calcCartSummary(items: CartItem[], flatFee: number) {
   let totalQty = 0;
   let subtotalGoods = 0;
@@ -161,9 +170,10 @@ export function calcCartSummary(items: CartItem[], flatFee: number) {
   for (const item of items) {
     const qty = Math.max(1, Number(item.qty) || 1);
     const price = Math.max(0, Number(item.product?.sale_price) || 0);
+    const itemFee = getItemFee(item.product, flatFee);
     totalQty += qty;
     subtotalGoods += price * qty;
-    totalFee += flatFee * qty;
+    totalFee += itemFee * qty;
   }
 
   return {

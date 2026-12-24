@@ -142,10 +142,16 @@ async function connectWa(forceFresh = false) {
           return;
         }
 
-        if (!state.manualStop && state.reconnectAttempts < 6) {
-          state.reconnectAttempts += 1;
+        if (!state.manualStop && (code === DisconnectReason.restartRequired || code === 515 || state.reconnectAttempts < 6)) {
+          if (code === DisconnectReason.restartRequired || code === 515) {
+            state.reconnectAttempts = 0;
+          } else {
+            state.reconnectAttempts += 1;
+          }
+          state.sock = null;
           state.status = 'connecting';
-          const delayMs = code === DisconnectReason.restartRequired ? 1000 : 2500;
+          state.error = undefined;
+          const delayMs = code === DisconnectReason.restartRequired || code === 515 ? 800 : 2500;
           state.reconnectTimer = setTimeout(() => void connectWa(false), delayMs);
         } else {
           state.status = 'close';

@@ -5,10 +5,12 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import AuthModal from './components/AuthModal';
 import { formatRupiah } from './lib/orders-parser';
+import { loadMidtransSnapScript } from './lib/midtrans-client';
 import {
   CHECKOUT_ENABLED,
   calcCartSummary,
   discountPercent,
+  getItemFee,
   parseStockReadyMap,
   type CartItem,
   type CustomerProfile,
@@ -247,19 +249,51 @@ export default function MarketplacePage() {
       const res = await fetch('/api/market/bookings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ customerNote: bookingNote }),
+        body: JSON.stringify({
+          customerNote: bookingNote,
+          directCheckout: CHECKOUT_ENABLED,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
-        alert(data.error || 'Gagal mengajukan booking.');
+        alert(data.error || 'Gagal memproses checkout.');
         return;
       }
       setCart([]);
       setBookingNote('');
       setCartOpen(false);
-      alert(
-        `Booking ${data.booking.booking_code} berhasil diajukan! Admin akan cek stok dulu; pembayaran QRIS/Transfer otomatis terbuka setelah disetujui admin.`
-      );
+
+      const bookingId = data.booking?.id;
+      const mt = data.midtrans;
+      if (mt?.token && mt?.snapJsUrl && mt?.clientKey) {
+        const ready = await loadMidtransSnapScript(mt.snapJsUrl, mt.clientKey);
+        const finishSync = async () => {
+          if (bookingId && mt.orderId) {
+            await fetch(`/api/market/bookings/${bookingId}/midtrans`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: 'sync', orderId: mt.orderId }),
+            }).catch(() => {});
+          }
+          router.push('/akun');
+        };
+        if (ready && window.snap?.pay) {
+          window.snap.pay(mt.token, {
+            onSuccess: () => void finishSync(),
+            onPending: () => void finishSync(),
+            onError: () => {
+              alert('Pembayaran gagal atau dibatalkan. Kamu bisa lanjut bayar dari menu Pesanan Saya.');
+              router.push('/akun');
+            },
+            onClose: () => void finishSync(),
+          });
+          return;
+        }
+        if (mt.redirectUrl) {
+          window.open(mt.redirectUrl, '_blank', 'noopener,noreferrer');
+        }
+      }
+
       router.push('/akun');
     } finally {
       setSubmittingBooking(false);
@@ -529,7 +563,8 @@ export default function MarketplacePage() {
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4">
           {filteredProducts.map((product) => {
             const disc = discountPercent(product.original_price, product.sale_price);
-            const estTotal = product.sale_price + flatFee;
+            const itemFee = getItemFee(product, flatFee);
+            const estTotal = product.sale_price + itemFee;
             const evName = eventMap.get(product.event_id)?.name;
 
             return (
@@ -597,7 +632,7 @@ export default function MarketplacePage() {
 
                     <div className="bg-cream-50 border border-cream-200 rounded-lg px-2 py-1 text-[10px] text-espresso-800 leading-tight">
                       <span className="block font-semibold">
-                        + Fee jastip {formatRupiah(flatFee)}
+                        + Fee jastip {formatRupiah(itemFee)}
                       </span>
                       <span className="font-bold text-espresso-900">
                         Total estimasi: {formatRupiah(estTotal)}
@@ -677,10 +712,10 @@ export default function MarketplacePage() {
                       )}
                     </div>
                     <p className="text-[11px] text-espresso-800">
-                      + Fee Jastip Flat: <strong>{formatRupiah(flatFee)} / item</strong>
+                      + Fee Jastip Flat: <strong>{formatRupiah(getItemFee(activeProduct, flatFee))} / item</strong>
                     </p>
                     <p className="text-xs font-extrabold text-espresso-900">
-                      Subtotal per pcs: {formatRupiah(activeProduct.sale_price + flatFee)} (diluar ongkir)
+                      Subtotal per pcs: {formatRupiah(activeProduct.sale_price + getItemFee(activeProduct, flatFee))} (diluar ongkir)
                     </p>
                   </div>
 
@@ -816,10 +851,10 @@ export default function MarketplacePage() {
                 <div className="space-y-2 pt-3 border-t border-cream-200">
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-espresso-700">
-                      Total ({pickedQty}x barang + fee {formatRupiah(flatFee * pickedQty)}):
+                      Total ({pickedQty}x barang + fee {formatRupiah(getItemFee(activeProduct, flatFee) * pickedQty)}):
                     </span>
                     <strong className="text-base text-rosebrand-600 font-black">
-                      {formatRupiah((activeProduct.sale_price + flatFee) * pickedQty)}
+                      {formatRupiah((activeProduct.sale_price + getItemFee(activeProduct, flatFee)) * pickedQty)}
                     </strong>
                   </div>
 
@@ -897,7 +932,8 @@ export default function MarketplacePage() {
                 cart.map((item) => {
                   const prod = item.product;
                   const unitPrice = Number(prod?.sale_price || 0);
-                  const rowTotal = (unitPrice + flatFee) * item.qty;
+                  const itemFee = getItemFee(item.product, flatFee);
+                  const rowTotal = (unitPrice + itemFee) * item.qty;
 
                   return (
                     <div
@@ -934,8 +970,8 @@ export default function MarketplacePage() {
                         )}
 
                         <div className="text-[11px] text-espresso-800">
-                          Harga {formatRupiah(unitPrice)} + Fee {formatRupiah(flatFee)} ={' '}
-                          <strong>{formatRupiah(unitPrice + flatFee)}/pcs</strong>
+                          Harga {formatRupiah(unitPrice)} + Fee {formatRupiah(itemFee)} ={' '}
+                          <strong>{formatRupiah(unitPrice + itemFee)}/pcs</strong>
                         </div>
 
                         <div className="flex items-center justify-between pt-1">
@@ -998,18 +1034,18 @@ export default function MarketplacePage() {
 
                 {CHECKOUT_ENABLED ? (
                   <>
-                    <p className="text-[11px] bg-amber-50 border border-amber-200 text-amber-900 rounded-lg p-2.5 leading-snug">
-                      Checkout baru bisa dibayar (QRIS / Transfer) setelah admin konfirmasi barang tersedia.
+                    <p className="text-[11px] bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-lg p-2.5 leading-snug">
+                      Langsung bayar via <strong>QRIS / GoPay / Virtual Account</strong> (Midtrans). Status pesanan otomatis menjadi <strong>Lunas</strong>.
                     </p>
 
                     <button
                       disabled={submittingBooking}
                       onClick={handleSubmitBooking}
-                      className="w-full py-3 rounded-xl bg-rosebrand-500 hover:bg-rosebrand-600 disabled:opacity-50 text-white text-xs sm:text-sm font-bold shadow-xs transition"
+                      className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs sm:text-sm font-bold shadow-xs transition"
                     >
                       {submittingBooking
-                        ? 'Mengajukan Booking...'
-                        : `Ajukan Booking (${cartSummary.totalQty} Item)`}
+                        ? 'Membuka Pembayaran QRIS...'
+                        : `Checkout & Bayar QRIS (${cartSummary.totalQty} Item)`}
                     </button>
                   </>
                 ) : (

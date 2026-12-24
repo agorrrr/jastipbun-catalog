@@ -10,6 +10,7 @@ interface WaStatusInfo {
   hasGateway?: boolean;
   error?: string;
   isVercel?: boolean;
+  isCloudflare?: boolean;
 }
 
 export default function WaConnectBox({
@@ -154,18 +155,22 @@ export default function WaConnectBox({
           <p className="text-[11px] text-espresso-700/70">
             {info.status === 'open'
               ? `Akun ${info.user?.name || 'Admin'} (${waNumber || 'aktif'}) siap mengirim rincian stok & tagihan via Baileys, atau gunakan WA Web (wa.me).`
+              : info.isCloudflare && !info.hasGateway
+              ? 'Di Cloudflare Workers, scan QR langsung tidak didukung (runtime serverless). Jalankan `npm run wa-server` di PC/VPS/Railway lalu isi URL Gateway di tab Orderan, atau pakai tombol WA Web (wa.me).'
               : 'Klik Scan QR untuk menautkan WhatsApp admin langsung dari browser agar bisa kirim info barang tersedia/kosong otomatis.'}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={startLiveQr}
-            className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg transition"
-          >
-            {info.status === 'open' ? 'Ganti / Scan QR Baru' : 'Scan QR WhatsApp'}
-          </button>
+          {!(info.isCloudflare && !info.hasGateway) && (
+            <button
+              type="button"
+              onClick={startLiveQr}
+              className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg transition"
+            >
+              {info.status === 'open' ? 'Ganti / Scan QR Baru' : 'Scan QR WhatsApp'}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setShowGuide((v) => !v)}
