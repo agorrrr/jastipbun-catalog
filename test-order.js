@@ -337,6 +337,17 @@ assert.strictEqual(refRows[0].refundTarget, '1. BCA - 6760709415 - ZHAFIRA FARRA
 assert.strictEqual(refRows[1].phoneNormalized, '6288224894531'); // extracts first valid WA
 assert.strictEqual(refRows[1].refundAmount, 15000);
 assert.strictEqual(refRows[1].refundTarget, '');
+assert.ok(refRows[0].rowKey && refRows[0].rowKey.includes('6285814263818'));
+assert.ok(refRows[0].rowKey.includes('farrasputri'));
+assert.strictEqual(
+  refRows[0].rowKey,
+  refundSheet.makeRefundRowKey({
+    timestamp: '29/12/2026 22:01:50',
+    phoneNormalized: '6285814263818',
+    customerName: 'Farrasputri',
+  })
+);
+assert.notStrictEqual(refRows[0].rowKey, refRows[1].rowKey);
 
 const refMsgTarget = refundSheet.formatRefundMessageWithTarget({
   customerName: 'Farrasputri',

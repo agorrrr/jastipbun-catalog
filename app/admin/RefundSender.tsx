@@ -18,12 +18,24 @@ interface WaStatusInfo {
   cloudCached?: boolean;
 }
 
-type SheetFilter = 'all' | 'has_target' | 'no_target';
+type SheetFilter = 'all' | 'unrefunded' | 'refunded' | 'has_target' | 'no_target';
 
 function formatCountdown(sec: number): string {
   const m = Math.floor(sec / 60);
   const s = sec % 60;
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function formatShortDateTime(iso?: string): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleString('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 }
 
 export default function RefundSender() {
@@ -43,6 +55,8 @@ export default function RefundSender() {
 
   // Selected / Manual Form (mirrors exact Excel fields)
   const [selectedId, setSelectedId] = useState('');
+  const [selectedRowKey, setSelectedRowKey] = useState('');
+  const [savingMarkKeys, setSavingMarkKeys] = useState<Record<string, boolean>>({});
   const [capWaktu, setCapWaktu] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [phoneInput, setPhoneInput] = useState('');
@@ -179,6 +193,7 @@ export default function RefundSender() {
 
   function handleSelectRow(row: RefundSheetRow) {
     setSelectedId(row.id);
+    setSelectedRowKey(row.rowKey);
     setCapWaktu(row.timestamp);
     setCustomerName(row.customerName);
     setPhoneInput(row.phoneNormalized || row.phoneRaw);
@@ -192,6 +207,7 @@ export default function RefundSender() {
 
   function handleClearForm() {
     setSelectedId('');
+    setSelectedRowKey('');
     setCapWaktu('');
     setCustomerName('');
     setPhoneInput('');
@@ -208,9 +224,19 @@ export default function RefundSender() {
     setStatusBanner(null);
   }
 
+  const selectedRow = useMemo(
+    () =>
+      selectedRowKey
+        ? sheetRows.find((r) => r.rowKey === selectedRowKey) || null
+        : null,
+    [sheetRows, selectedRowKey]
+  );
+
   const sheetCounts = useMemo(
     () => ({
       all: sheetRows.length,
+      refunded: sheetRows.filter((r) => Boolean(r.isRefunded)).length,
+      unrefunded: sheetRows.filter((r) => !r.isRefunded).length,
       has_target: sheetRows.filter((r) => Boolean(r.refundTarget.trim())).length,
       no_target: sheetRows.filter((r) => !r.refundTarget.trim()).length,
     }),
@@ -221,6 +247,8 @@ export default function RefundSender() {
     const q = listSearch.trim().toLowerCase();
     const qDigits = q.replace(/\D/g, '');
     return sheetRows.filter((r) => {
+      if (sheetFilter === 'refunded' && !r.isRefunded) return false;
+      if (sheetFilter === 'unrefunded' && r.isRefunded) return false;
       if (sheetFilter === 'has_target' && !r.refundTarget.trim()) return false;
       if (sheetFilter === 'no_target' && r.refundTarget.trim()) return false;
       if (!q) return true;
@@ -233,6 +261,96 @@ export default function RefundSender() {
       );
     });
   }, [sheetRows, sheetFilter, listSearch]);
+
+  async function saveRefundMark(params: {
+    rowKey: string;
+    refunded: boolean;
+    source: 'wa' | 'manual';
+    customerName: string;
+    phone: string;
+    amount?: number;
+    note?: string;
+    silent?: boolean;
+  }): Promise<boolean> {
+    setSavingMarkKeys((prev) => ({ ...prev, [params.rowKey]: true }));
+    try {
+      const res = await fetch('/api/refunds', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(params),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        if (!params.silent) {
+          setStatusBanner({
+            type: 'err',
+            text: data.error || 'Gagal menyimpan tanda status refund.',
+          });
+        }
+        return false;
+      }
+      const updatedAt = data?.mark?.updatedAt || new Date().toISOString();
+      const targetPhone = String(params.phone || '').replace(/\D/g, '');
+      setSheetRows((prev) =>
+        prev.map((r) => {
+          if (r.rowKey === params.rowKey) {
+            return {
+              ...r,
+              isRefunded: params.refunded,
+              refundStatusSource: params.refunded ? params.source : undefined,
+              refundedAt: params.refunded ? updatedAt : undefined,
+              refundMatchType: params.refunded ? 'row' : undefined,
+              duplicateRefundedAt: params.refunded ? undefined : r.duplicateRefundedAt,
+            };
+          }
+          if (
+            params.refunded &&
+            targetPhone.length >= 9 &&
+            r.phoneNormalized === targetPhone &&
+            !r.isRefunded
+          ) {
+            return { ...r, duplicateRefundedAt: updatedAt };
+          }
+          return r;
+        })
+      );
+      if (!params.silent) {
+        setStatusBanner({
+          type: 'ok',
+          text: params.refunded
+            ? `${params.customerName} ditandai Sudah Refund.`
+            : `Tanda refund untuk ${params.customerName} dibatalkan.`,
+        });
+      }
+      return true;
+    } catch (err) {
+      if (!params.silent) {
+        setStatusBanner({
+          type: 'err',
+          text: err instanceof Error ? err.message : 'Gagal menyimpan tanda refund.',
+        });
+      }
+      return false;
+    } finally {
+      setSavingMarkKeys((prev) => {
+        const next = { ...prev };
+        delete next[params.rowKey];
+        return next;
+      });
+    }
+  }
+
+  async function handleToggleRefundRow(row: RefundSheetRow, nextRefunded: boolean) {
+    await saveRefundMark({
+      rowKey: row.rowKey,
+      refunded: nextRefunded,
+      source: 'manual',
+      customerName: row.customerName,
+      phone: row.phoneNormalized || row.phoneRaw,
+      amount: row.refundAmount > 0 ? row.refundAmount : undefined,
+      note: row.refundTarget || undefined,
+    });
+  }
 
   const normalizedPhonePreview = normalizePhone(phoneInput);
 
@@ -262,6 +380,23 @@ export default function RefundSender() {
     if (waStatus.status !== 'open') {
       alert('WhatsApp Baileys belum terhubung. Klik "Scan QR WhatsApp" terlebih dahulu.');
       return;
+    }
+    if (selectedRow?.isRefunded) {
+      const when = formatShortDateTime(selectedRow.refundedAt);
+      const okDouble = confirm(
+        `Perhatian! "${selectedRow.customerName}" SUDAH DITANDAI REFUND${
+          when ? ` (${when})` : ''
+        }.\n\nYakin tetap ingin mengirim ulang bukti refund?`
+      );
+      if (!okDouble) return;
+    } else if (selectedRow?.duplicateRefundedAt) {
+      const when = formatShortDateTime(selectedRow.duplicateRefundedAt);
+      const okDup = confirm(
+        `Perhatian! Nomor WA ini sudah pernah ditandai Sudah Refund pada kiriman lain${
+          when ? ` (${when})` : ''
+        }.\n\nYakin tetap ingin mengirim bukti refund?`
+      );
+      if (!okDup) return;
     }
     if (!receiptDataUrl) {
       const ok = confirm('Gambar resi/capture bukti refund belum diupload. Tetap kirim tanpa foto?');
@@ -302,9 +437,24 @@ export default function RefundSender() {
         return;
       }
 
+      if (selectedRowKey) {
+        await saveRefundMark({
+          rowKey: selectedRowKey,
+          refunded: true,
+          source: 'wa',
+          customerName: customerName.trim(),
+          phone: normalizedPhonePreview,
+          amount: refundAmount > 0 ? refundAmount : undefined,
+          note: noteLabel,
+          silent: true,
+        });
+      } else {
+        void loadRefundSheet();
+      }
+
       setStatusBanner({
         type: 'ok',
-        text: `Bukti refund terkirim ke ${customerName.trim()} (${normalizedPhonePreview}).`,
+        text: `Bukti refund terkirim ke ${customerName.trim()} (${normalizedPhonePreview}) & otomatis ditandai Sudah Refund.`,
       });
     } catch (err: unknown) {
       setStatusBanner({
@@ -381,15 +531,22 @@ export default function RefundSender() {
           <div>
             <h3 className="text-sm font-bold text-espresso-900">
               Data Refund dari Spreadsheet ({sheetRows.length} baris)
+              {sheetRows.length > 0 && (
+                <span className="ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">
+                  {sheetCounts.refunded} / {sheetCounts.all} Sudah Refund
+                </span>
+              )}
             </h3>
             <p className="text-[11px] text-espresso-700/70">
-              Klik tombol <strong>Pilih</strong> pada baris customer untuk langsung mengisi semua field form di bawah.
+              Otomatis terceklis saat bukti dikirim via WA. Klik ceklis untuk tandai manual atau klik <strong>Pilih</strong> untuk mengisi form.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {(
               [
                 ['all', `Semua (${sheetCounts.all})`],
+                ['unrefunded', `Belum Refund (${sheetCounts.unrefunded})`],
+                ['refunded', `Sudah Refund (${sheetCounts.refunded})`],
                 ['has_target', `Ada Tujuan (${sheetCounts.has_target})`],
                 ['no_target', `Belum Isi Tujuan (${sheetCounts.no_target})`],
               ] as const
@@ -427,9 +584,10 @@ export default function RefundSender() {
           </div>
         ) : (
           <div className="overflow-x-auto max-h-96 overflow-y-auto border border-cream-200 rounded-xl">
-            <table className="w-full text-xs border-collapse min-w-[820px]">
+            <table className="w-full text-xs border-collapse min-w-[920px]">
               <thead className="sticky top-0 bg-cream-100 text-espresso-900 text-left z-10">
                 <tr>
+                  <th className="p-2.5 w-36">Status Refund</th>
                   <th className="p-2.5">Cap waktu</th>
                   <th className="p-2.5">Nama Lengkap</th>
                   <th className="p-2.5">No Telpon Terdaftar</th>
@@ -442,15 +600,61 @@ export default function RefundSender() {
               <tbody className="divide-y divide-cream-200">
                 {filteredRows.map((row) => {
                   const isSelected = selectedId === row.id;
+                  const isSavingMark = Boolean(savingMarkKeys[row.rowKey]);
+                  const refundedTime = formatShortDateTime(row.refundedAt);
+                  const dupTime = formatShortDateTime(row.duplicateRefundedAt);
                   return (
                     <tr
                       key={row.id}
                       className={
                         isSelected
-                          ? 'bg-rosebrand-50/80'
+                          ? 'bg-rosebrand-50/85'
+                          : row.isRefunded
+                          ? 'bg-emerald-50/45 hover:bg-emerald-50/75'
                           : 'hover:bg-cream-50/60'
                       }
                     >
+                      <td className="p-2.5 whitespace-nowrap">
+                        <label className="inline-flex items-start gap-2 cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(row.isRefunded)}
+                            disabled={isSavingMark}
+                            onChange={(e) =>
+                              void handleToggleRefundRow(row, e.target.checked)
+                            }
+                            className="mt-0.5 h-4 w-4 accent-emerald-600 rounded cursor-pointer disabled:opacity-50"
+                          />
+                          <div className="leading-tight">
+                            {row.isRefunded ? (
+                              <>
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                  Sudah Refund
+                                </span>
+                                <span className="block text-[9px] text-emerald-700/80 mt-0.5">
+                                  {row.refundStatusSource === 'wa' ? 'Via WA' : 'Manual'}
+                                  {refundedTime ? ` • ${refundedTime}` : ''}
+                                </span>
+                              </>
+                            ) : row.duplicateRefundedAt ? (
+                              <>
+                                <span className="inline-block px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                                  No WA sdh refund
+                                </span>
+                                {dupTime && (
+                                  <span className="block text-[9px] text-amber-700/80 mt-0.5">
+                                    Kiriman lain • {dupTime}
+                                  </span>
+                                )}
+                              </>
+                            ) : (
+                              <span className="inline-block px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-cream-100 text-espresso-700/70">
+                                Belum
+                              </span>
+                            )}
+                          </div>
+                        </label>
+                      </td>
                       <td className="p-2.5 whitespace-nowrap text-[11px] text-espresso-700/80">
                         {row.timestamp || '-'}
                       </td>
@@ -550,6 +754,74 @@ export default function RefundSender() {
                     Buka Bukti Transfer Customer →
                   </a>
                 )}
+              </div>
+            )}
+
+            {selectedRow && selectedRow.isRefunded && (
+              <div className="rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="text-emerald-900 space-y-0.5">
+                  <p className="font-bold">
+                    ✓ Customer ini SUDAH DI-REFUND
+                  </p>
+                  <p className="text-[11px] text-emerald-800/90">
+                    Status:{' '}
+                    <strong>
+                      {selectedRow.refundStatusSource === 'wa'
+                        ? 'Bukti terkirim via WA'
+                        : 'Ditandai manual'}
+                    </strong>
+                    {selectedRow.refundedAt
+                      ? ` • ${formatShortDateTime(selectedRow.refundedAt)}`
+                      : ''}
+                    . Hati-hati agar tidak terjadi double refund.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={Boolean(savingMarkKeys[selectedRow.rowKey])}
+                  onClick={() => void handleToggleRefundRow(selectedRow, false)}
+                  className="px-3 py-1.5 bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded-lg text-[11px] font-bold shrink-0 transition disabled:opacity-50"
+                >
+                  Batalkan Tanda
+                </button>
+              </div>
+            )}
+
+            {selectedRow && !selectedRow.isRefunded && selectedRow.duplicateRefundedAt && (
+              <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="text-amber-900 space-y-0.5">
+                  <p className="font-bold">
+                    Perhatian: Nomor WA ini sudah pernah di-refund
+                  </p>
+                  <p className="text-[11px] text-amber-800/90">
+                    Ada kiriman lain dengan nomor WA yang sama yang sudah ditandai{' '}
+                    <strong>Sudah Refund</strong> ({formatShortDateTime(selectedRow.duplicateRefundedAt)}).
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={Boolean(savingMarkKeys[selectedRow.rowKey])}
+                  onClick={() => void handleToggleRefundRow(selectedRow, true)}
+                  className="px-3 py-1.5 bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-lg text-[11px] font-bold shrink-0 transition disabled:opacity-50"
+                >
+                  Tandai Baris Ini
+                </button>
+              </div>
+            )}
+
+            {selectedRow && !selectedRow.isRefunded && !selectedRow.duplicateRefundedAt && (
+              <div className="rounded-xl border border-cream-200 bg-cream-50/60 px-3 py-2 text-[11px] flex flex-wrap items-center justify-between gap-2">
+                <span className="text-espresso-700/80">
+                  Status: <strong className="text-espresso-900">Belum di-refund</strong> (akan otomatis terceklis saat dikirim via WA)
+                </span>
+                <button
+                  type="button"
+                  disabled={Boolean(savingMarkKeys[selectedRow.rowKey])}
+                  onClick={() => void handleToggleRefundRow(selectedRow, true)}
+                  className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-bold transition disabled:opacity-50"
+                >
+                  Tandai Sudah Refund
+                </button>
               </div>
             )}
 
@@ -779,6 +1051,28 @@ export default function RefundSender() {
                 Tutup
               </button>
             </div>
+
+            {(selectedRow?.isRefunded || selectedRow?.duplicateRefundedAt) && (
+              <div
+                className={`rounded-xl border p-3 text-xs font-semibold ${
+                  selectedRow?.isRefunded
+                    ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                    : 'bg-amber-50 border-amber-300 text-amber-900'
+                }`}
+              >
+                {selectedRow?.isRefunded
+                  ? `Peringatan: ${selectedRow.customerName} sudah ditandai Sudah Refund (${
+                      selectedRow.refundStatusSource === 'wa' ? 'via WA' : 'Manual'
+                    }${
+                      selectedRow.refundedAt
+                        ? ` • ${formatShortDateTime(selectedRow.refundedAt)}`
+                        : ''
+                    }). Pastikan tidak double refund.`
+                  : `Peringatan: Nomor WA ini sudah pernah ditandai Sudah Refund pada kiriman lain (${formatShortDateTime(
+                      selectedRow?.duplicateRefundedAt
+                    )}).`}
+              </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">

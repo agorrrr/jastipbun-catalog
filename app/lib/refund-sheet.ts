@@ -14,6 +14,7 @@ export const REFUND_REFRESH_INTERVAL_MS = 5 * 60 * 1000; // 5 menit
 
 export interface RefundSheetRow {
   id: string;
+  rowKey: string;
   rowIndex: number;
   timestamp: string;
   customerName: string;
@@ -23,6 +24,26 @@ export interface RefundSheetRow {
   refundAmount: number;
   refundAmountRaw: string;
   refundTarget: string;
+  isRefunded?: boolean;
+  refundStatusSource?: 'wa' | 'manual';
+  refundedAt?: string;
+  refundMatchType?: 'row' | 'wa_phone';
+  duplicateRefundedAt?: string;
+}
+
+export function makeRefundRowKey(params: {
+  timestamp?: string;
+  phoneNormalized?: string;
+  customerName?: string;
+}): string {
+  const ts = cleanInvisibleText(params.timestamp || '')
+    .toLowerCase()
+    .replace(/\s+/g, '');
+  const ph = cleanInvisibleText(params.phoneNormalized || '').replace(/\D/g, '');
+  const nm = cleanInvisibleText(params.customerName || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+  return `${ts}|${ph}|${nm}`.slice(0, 180);
 }
 
 export function extractFirstPhone(raw: string): string {
@@ -77,13 +98,21 @@ export function parseRefundSheetCsv(csvText: string): RefundSheetRow[] {
       continue;
     }
 
+    const resolvedName = customerName || 'Customer';
+    const phoneNormalized = extractFirstPhone(phoneRaw);
+
     parsed.push({
-      id: `ref-row-${i}-${customerName.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12)}`,
+      id: `ref-row-${i}-${resolvedName.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12)}`,
+      rowKey: makeRefundRowKey({
+        timestamp,
+        phoneNormalized,
+        customerName: resolvedName,
+      }),
       rowIndex: i + 1,
       timestamp,
-      customerName: customerName || 'Customer',
+      customerName: resolvedName,
       phoneRaw,
-      phoneNormalized: extractFirstPhone(phoneRaw),
+      phoneNormalized,
       transferProofUrl,
       refundAmount: parseRupiahAmount(refundAmountRaw),
       refundAmountRaw,
