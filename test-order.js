@@ -322,4 +322,29 @@ assert.ok(ongkirMsg.includes('QRIS Jastipbunn'));
 assert.ok(ongkirMsg.includes('BCA • 1234567890 • a.n. Jastipbunn'));
 assert.ok(ongkirMsg.includes('Petunjuk Pembayaran'));
 
+// 10. Refund Google Sheet parser (exact headers + mixed phone + Rp. + duplicate rows)
+const refundSheet = loadTsModule('app/lib/refund-sheet.ts');
+const sampleRefundCsv =
+  'Cap waktu,Nama Lengkap,No Telpon Terdaftar,Bukti Transfer,Total Refund,"Refund ke ?\nisi format\n1. Bank - Norek - Atas nama"\n' +
+  '28/12/2026 17:37:38,Nadiah,088224894531 / DANA INI : 0895327942900,https://drive.google.com/open?id=abc,Rp. 15.000,\n' +
+  '29/12/2026 22:01:50,Farrasputri,085814263818,https://drive.google.com/open?id=xyz,Rp. 15.000,1. BCA - 6760709415 - ZHAFIRA FARRAS PUTRI\n';
+const refRows = refundSheet.parseRefundSheetCsv(sampleRefundCsv);
+assert.strictEqual(refRows.length, 2);
+assert.strictEqual(refRows[0].customerName, 'Farrasputri'); // newest first
+assert.strictEqual(refRows[0].phoneNormalized, '6285814263818');
+assert.strictEqual(refRows[0].refundAmount, 15000);
+assert.strictEqual(refRows[0].refundTarget, '1. BCA - 6760709415 - ZHAFIRA FARRAS PUTRI');
+assert.strictEqual(refRows[1].phoneNormalized, '6288224894531'); // extracts first valid WA
+assert.strictEqual(refRows[1].refundAmount, 15000);
+assert.strictEqual(refRows[1].refundTarget, '');
+
+const refMsgTarget = refundSheet.formatRefundMessageWithTarget({
+  customerName: 'Farrasputri',
+  amount: 15000,
+  refundTarget: '1. BCA - 6760709415 - ZHAFIRA FARRAS PUTRI',
+});
+assert.ok(refMsgTarget.includes('Halo Kak *Farrasputri*'));
+assert.ok(refMsgTarget.includes('Nominal Refund : *Rp 15.000*'));
+assert.ok(refMsgTarget.includes('Refund ke : *1. BCA - 6760709415 - ZHAFIRA FARRAS PUTRI*'));
+
 console.log('ALL ORDERS & MARKETPLACE CHECKS PASSED');

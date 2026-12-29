@@ -1,20 +1,16 @@
 'use client';
 
-import { useState, useEffect, useMemo, useRef } from 'react';
-import type { OrderRecord } from '../lib/types';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { compressImageFile } from '../lib/image-client';
+import { formatRupiah, normalizePhone } from '../lib/orders-parser';
 import {
-  formatRefundMessage,
-  formatRupiah,
-  normalizePhone,
-} from '../lib/orders-parser';
-
-interface CustomerOption {
-  key: string;
-  customerName: string;
-  phone: string;
-  dpAmount: number;
-}
+  DEFAULT_REFUND_SHEET_URL,
+  REFUND_REFRESH_INTERVAL_MS,
+  formatRefundMessageWithTarget,
+  type RefundSheetRow,
+} from '../lib/refund-sheet';
+import WaConnectBox from './WaConnectBox';
+import WaLogsPanel from './WaLogsPanel';
 
 interface WaStatusInfo {
   status: 'close' | 'connecting' | 'qr' | 'open';
@@ -22,30 +18,45 @@ interface WaStatusInfo {
   cloudCached?: boolean;
 }
 
-interface SentLog {
-  id: string;
-  customerName: string;
-  phone: string;
-  amount: number;
-  sentAt: string;
+type SheetFilter = 'all' | 'has_target' | 'no_target';
+
+function formatCountdown(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
 export default function RefundSender() {
-  const [customers, setCustomers] = useState<CustomerOption[]>([]);
+  const [sheetRows, setSheetRows] = useState<RefundSheetRow[]>([]);
+  const [sheetUrl, setSheetUrl] = useState(DEFAULT_REFUND_SHEET_URL);
+  const [lastSyncAt, setLastSyncAt] = useState('');
+  const [sheetError, setSheetError] = useState('');
+  const [loadingSheet, setLoadingSheet] = useState(true);
+  const [nextRefreshSec, setNextRefreshSec] = useState(
+    Math.floor(REFUND_REFRESH_INTERVAL_MS / 1000)
+  );
   const [waStatus, setWaStatus] = useState<WaStatusInfo>({ status: 'close' });
-  const [loadingInit, setLoadingInit] = useState(true);
 
-  // Customer selection & manual form
+  // Sheet table filters
   const [listSearch, setListSearch] = useState('');
-  const [selectedKey, setSelectedKey] = useState('');
+  const [sheetFilter, setSheetFilter] = useState<SheetFilter>('all');
+
+  // Selected / Manual Form (mirrors exact Excel fields)
+  const [selectedId, setSelectedId] = useState('');
+  const [capWaktu, setCapWaktu] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [phoneInput, setPhoneInput] = useState('');
+  const [phoneRawInfo, setPhoneRawInfo] = useState('');
+  const [transferProofUrl, setTransferProofUrl] = useState('');
   const [refundAmount, setRefundAmount] = useState<number>(0);
+  const [refundTarget, setRefundTarget] = useState('');
 
-  // Receipt image & message
+  // Receipt screenshot & message
   const [receiptDataUrl, setReceiptDataUrl] = useState('');
   const [receiptName, setReceiptName] = useState('');
-  const [messageText, setMessageText] = useState(() => formatRefundMessage('', 0));
+  const [messageText, setMessageText] = useState(() =>
+    formatRefundMessageWithTarget({ customerName: '', amount: 0, refundTarget: '' })
+  );
   const [isCustomMessage, setIsCustomMessage] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -56,55 +67,73 @@ export default function RefundSender() {
     type: 'ok' | 'err';
     text: string;
   } | null>(null);
-  const [sentHistory, setSentHistory] = useState<SentLog[]>([]);
+  const [logsRefreshKey, setLogsRefreshKey] = useState(0);
 
-  useEffect(() => {
-    async function load() {
-      try {
-        const [ordRes, waRes] = await Promise.all([
-          fetch('/api/orders', { cache: 'no-store' }),
-          fetch('/api/wa', { cache: 'no-store' }),
-        ]);
-
-        if (ordRes.ok) {
-          const ordData = await ordRes.json();
-          const orders = (ordData?.db?.orders || []) as OrderRecord[];
-          const seen = new Map<string, CustomerOption>();
-
-          // Newest first, deduplicated by phone or lowercase name
-          for (const ord of [...orders].reverse()) {
-            const phone = ord.phoneNormalized || ord.phoneRaw || '';
-            const key = phone || ord.customerName.toLowerCase();
-            if (!key || seen.has(key)) continue;
-            seen.set(key, {
-              key,
-              customerName: ord.customerName,
-              phone,
-              dpAmount: Number(ord.dpAmount) || 0,
-            });
-          }
-          setCustomers(Array.from(seen.values()));
-        }
-
-        if (waRes.ok) {
-          setWaStatus(await waRes.json());
-        }
-      } catch (err) {
-        console.error('RefundSender init error:', err);
-      } finally {
-        setLoadingInit(false);
+  const loadRefundSheet = useCallback(async () => {
+    setLoadingSheet(true);
+    setSheetError('');
+    try {
+      const res = await fetch('/api/refunds', { cache: 'no-store' });
+      const data = await res.json();
+      if (!res.ok) {
+        setSheetError(data.error || 'Gagal membaca spreadsheet refund.');
+        return;
       }
+      setSheetRows(Array.isArray(data.rows) ? data.rows : []);
+      if (data.sheetUrl) setSheetUrl(data.sheetUrl);
+      setLastSyncAt(data.lastSyncAt || new Date().toISOString());
+      setNextRefreshSec(Math.floor(REFUND_REFRESH_INTERVAL_MS / 1000));
+    } catch (err) {
+      setSheetError(
+        err instanceof Error ? err.message : 'Gagal terhubung ke server.'
+      );
+    } finally {
+      setLoadingSheet(false);
     }
-
-    void load();
   }, []);
 
-  // Auto-update simple default text when name or amount changes unless manually edited
+  const loadWaStatus = useCallback(async () => {
+    try {
+      const res = await fetch('/api/wa', { cache: 'no-store' });
+      if (res.ok) {
+        setWaStatus(await res.json());
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadRefundSheet();
+    void loadWaStatus();
+
+    const syncTimer = setInterval(() => {
+      void loadRefundSheet();
+    }, REFUND_REFRESH_INTERVAL_MS);
+
+    const tickTimer = setInterval(() => {
+      setNextRefreshSec((prev) => (prev <= 1 ? Math.floor(REFUND_REFRESH_INTERVAL_MS / 1000) : prev - 1));
+    }, 1000);
+
+    return () => {
+      clearInterval(syncTimer);
+      clearInterval(tickTimer);
+    };
+  }, [loadRefundSheet, loadWaStatus]);
+
+  // Keep default WA message synced with Excel fields unless manually edited
   useEffect(() => {
     if (!isCustomMessage) {
-      setMessageText(formatRefundMessage(customerName, refundAmount));
+      setMessageText(
+        formatRefundMessageWithTarget({
+          customerName,
+          amount: refundAmount,
+          refundTarget,
+          timestamp: capWaktu,
+        })
+      );
     }
-  }, [customerName, refundAmount, isCustomMessage]);
+  }, [customerName, refundAmount, refundTarget, capWaktu, isCustomMessage]);
 
   // Allow Ctrl+V paste of screenshot anywhere on this panel
   useEffect(() => {
@@ -148,50 +177,72 @@ export default function RefundSender() {
     if (fileInputRef.current) fileInputRef.current.value = '';
   }
 
-  function handleSelectCustomer(key: string) {
-    setSelectedKey(key);
-    const found = customers.find((c) => c.key === key);
-    if (!found) return;
-    setCustomerName(found.customerName);
-    setPhoneInput(found.phone);
-    if (found.dpAmount > 0 && refundAmount === 0) {
-      setRefundAmount(found.dpAmount);
-    }
+  function handleSelectRow(row: RefundSheetRow) {
+    setSelectedId(row.id);
+    setCapWaktu(row.timestamp);
+    setCustomerName(row.customerName);
+    setPhoneInput(row.phoneNormalized || row.phoneRaw);
+    setPhoneRawInfo(row.phoneRaw);
+    setTransferProofUrl(row.transferProofUrl);
+    setRefundAmount(row.refundAmount);
+    setRefundTarget(row.refundTarget);
+    setIsCustomMessage(false);
     setStatusBanner(null);
   }
 
   function handleClearForm() {
-    setSelectedKey('');
+    setSelectedId('');
+    setCapWaktu('');
     setCustomerName('');
     setPhoneInput('');
+    setPhoneRawInfo('');
+    setTransferProofUrl('');
     setRefundAmount(0);
+    setRefundTarget('');
     setReceiptDataUrl('');
     setReceiptName('');
     setIsCustomMessage(false);
-    setMessageText(formatRefundMessage('', 0));
+    setMessageText(
+      formatRefundMessageWithTarget({ customerName: '', amount: 0, refundTarget: '' })
+    );
     setStatusBanner(null);
   }
 
-  const filteredCustomers = useMemo(() => {
+  const sheetCounts = useMemo(
+    () => ({
+      all: sheetRows.length,
+      has_target: sheetRows.filter((r) => Boolean(r.refundTarget.trim())).length,
+      no_target: sheetRows.filter((r) => !r.refundTarget.trim()).length,
+    }),
+    [sheetRows]
+  );
+
+  const filteredRows = useMemo(() => {
     const q = listSearch.trim().toLowerCase();
-    if (!q) return customers;
     const qDigits = q.replace(/\D/g, '');
-    return customers.filter(
-      (c) =>
-        c.customerName.toLowerCase().includes(q) ||
-        (qDigits.length >= 3 && c.phone.includes(qDigits))
-    );
-  }, [customers, listSearch]);
+    return sheetRows.filter((r) => {
+      if (sheetFilter === 'has_target' && !r.refundTarget.trim()) return false;
+      if (sheetFilter === 'no_target' && r.refundTarget.trim()) return false;
+      if (!q) return true;
+      return (
+        r.customerName.toLowerCase().includes(q) ||
+        r.phoneRaw.toLowerCase().includes(q) ||
+        r.refundTarget.toLowerCase().includes(q) ||
+        r.timestamp.toLowerCase().includes(q) ||
+        (qDigits.length >= 3 && r.phoneNormalized.includes(qDigits))
+      );
+    });
+  }, [sheetRows, sheetFilter, listSearch]);
 
   const normalizedPhonePreview = normalizePhone(phoneInput);
 
   function validateBeforeAction(): boolean {
     if (!customerName.trim()) {
-      alert('Masukkan Nama Customer dulu.');
+      alert('Masukkan Nama Lengkap dulu.');
       return false;
     }
     if (!normalizedPhonePreview) {
-      alert('Nomor WhatsApp tidak valid. Masukkan minimal 9 digit angka.');
+      alert('No. Telpon / WhatsApp tidak valid. Masukkan minimal 9 digit angka.');
       return false;
     }
     if (!messageText.trim() && !receiptDataUrl) {
@@ -209,11 +260,11 @@ export default function RefundSender() {
   async function handleSendRefund() {
     if (!validateBeforeAction()) return;
     if (waStatus.status !== 'open') {
-      alert('WhatsApp Baileys belum terhubung. Hubungkan dulu di tab Orderan.');
+      alert('WhatsApp Baileys belum terhubung. Klik "Scan QR WhatsApp" terlebih dahulu.');
       return;
     }
     if (!receiptDataUrl) {
-      const ok = confirm('Gambar resi/capture belum diupload. Tetap kirim tanpa foto?');
+      const ok = confirm('Gambar resi/capture bukti refund belum diupload. Tetap kirim tanpa foto?');
       if (!ok) return;
     }
 
@@ -221,6 +272,9 @@ export default function RefundSender() {
     setStatusBanner(null);
     setShowPreview(false);
     try {
+      const noteLabel = refundTarget.trim()
+        ? `Refund ke: ${refundTarget.trim()}`
+        : 'Bukti Refund';
       const res = await fetch('/api/wa', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -229,7 +283,7 @@ export default function RefundSender() {
           payload: {
             logType: 'refund',
             amount: refundAmount > 0 ? refundAmount : undefined,
-            note: 'Bukti Refund',
+            note: noteLabel,
             customerName: customerName.trim(),
             phone: normalizedPhonePreview,
             text: messageText.trim(),
@@ -238,6 +292,8 @@ export default function RefundSender() {
         }),
       });
       const data = await res.json();
+      setLogsRefreshKey((k) => k + 1);
+
       if (!res.ok) {
         setStatusBanner({
           type: 'err',
@@ -250,16 +306,6 @@ export default function RefundSender() {
         type: 'ok',
         text: `Bukti refund terkirim ke ${customerName.trim()} (${normalizedPhonePreview}).`,
       });
-      setSentHistory((prev) => [
-        {
-          id: `${Date.now()}`,
-          customerName: customerName.trim(),
-          phone: normalizedPhonePreview,
-          amount: refundAmount,
-          sentAt: new Date().toLocaleTimeString('id-ID'),
-        },
-        ...prev,
-      ]);
     } catch (err: unknown) {
       setStatusBanner({
         type: 'err',
@@ -271,29 +317,51 @@ export default function RefundSender() {
   }
 
   return (
-    <div className="space-y-6 print:hidden">
-      {/* WA Status Info */}
-      <div className="bg-white rounded-xl border border-cream-200 p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 className="text-base font-bold text-espresso-900">
-            Kirim Bukti Refund ke Customer
+    <div className="space-y-5 print:hidden">
+      {/* Header + Auto-Refresh Status */}
+      <div className="bg-white rounded-xl border border-cream-200 p-4 sm:p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="space-y-0.5">
+          <h2 className="text-lg font-bold text-espresso-900">
+            Kirim Bukti Refund (Sync Excel Realtime)
           </h2>
           <p className="text-xs text-espresso-700/70">
-            Pilih customer dari list orderan atau isi manual, upload resi/capture, lalu preview dan kirim via WhatsApp.
+            Data diambil langsung dari Spreadsheet Refund baru &amp; otomatis refresh tiap{' '}
+            <strong>5 menit</strong> ({formatCountdown(nextRefreshSec)} lagi).
+            {lastSyncAt && (
+              <span className="ml-1.5 text-emerald-700 font-semibold">
+                • Terakhir sync: {new Date(lastSyncAt).toLocaleTimeString('id-ID')}
+              </span>
+            )}
           </p>
         </div>
-        <span
-          className={`text-[11px] font-bold px-3 py-1 rounded-full self-start sm:self-center shrink-0 ${
-            waStatus.status === 'open'
-              ? 'bg-emerald-100 text-emerald-800'
-              : 'bg-red-100 text-red-700'
-          }`}
-        >
-          {waStatus.status === 'open'
-            ? `WA Terhubung (${waStatus.user?.id ? waStatus.user.id.split(':')[0] : 'Aktif'})`
-            : 'WA Belum Terhubung'}
-        </span>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            disabled={loadingSheet}
+            onClick={() => void loadRefundSheet()}
+            className="px-3.5 py-2 bg-rosebrand-500 hover:bg-rosebrand-600 disabled:opacity-50 text-white text-xs font-bold rounded-xl transition"
+          >
+            {loadingSheet ? 'Menyinkronkan...' : 'Refresh Sheet Sekarang'}
+          </button>
+          <a
+            href={sheetUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="px-3.5 py-2 bg-cream-100 hover:bg-cream-200 text-espresso-800 text-xs font-bold rounded-xl border border-cream-300 transition"
+          >
+            Buka Spreadsheet →
+          </a>
+        </div>
       </div>
+
+      {/* WA Status & Scan QR */}
+      <WaConnectBox onStatusChange={() => void loadWaStatus()} />
+
+      {sheetError && (
+        <div className="rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs font-semibold text-red-700">
+          {sheetError}
+        </div>
+      )}
 
       {statusBanner && (
         <div
@@ -307,14 +375,156 @@ export default function RefundSender() {
         </div>
       )}
 
+      {/* Spreadsheet Table (exact Excel columns) */}
+      <div className="bg-white rounded-xl border border-cream-200 p-4 sm:p-5 shadow-xs space-y-3">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+          <div>
+            <h3 className="text-sm font-bold text-espresso-900">
+              Data Refund dari Spreadsheet ({sheetRows.length} baris)
+            </h3>
+            <p className="text-[11px] text-espresso-700/70">
+              Klik tombol <strong>Pilih</strong> pada baris customer untuk langsung mengisi semua field form di bawah.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {(
+              [
+                ['all', `Semua (${sheetCounts.all})`],
+                ['has_target', `Ada Tujuan (${sheetCounts.has_target})`],
+                ['no_target', `Belum Isi Tujuan (${sheetCounts.no_target})`],
+              ] as const
+            ).map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setSheetFilter(k)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                  sheetFilter === k
+                    ? 'bg-espresso-800 text-cream-50'
+                    : 'bg-cream-100 text-espresso-800 hover:bg-cream-200'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+            <input
+              type="text"
+              placeholder="Cari nama, no telp, bank..."
+              value={listSearch}
+              onChange={(e) => setListSearch(e.target.value)}
+              className="text-xs border border-cream-300 rounded-lg px-3 py-1.5 bg-cream-50/40"
+            />
+          </div>
+        </div>
+
+        {loadingSheet && sheetRows.length === 0 ? (
+          <div className="py-10 text-center text-xs text-espresso-700/60">
+            Membaca data dari Google Spreadsheet...
+          </div>
+        ) : filteredRows.length === 0 ? (
+          <div className="py-8 text-center text-xs text-espresso-700/60 bg-cream-50/50 rounded-xl border border-dashed border-cream-300">
+            Tidak ada data refund pada filter ini.
+          </div>
+        ) : (
+          <div className="overflow-x-auto max-h-96 overflow-y-auto border border-cream-200 rounded-xl">
+            <table className="w-full text-xs border-collapse min-w-[820px]">
+              <thead className="sticky top-0 bg-cream-100 text-espresso-900 text-left z-10">
+                <tr>
+                  <th className="p-2.5">Cap waktu</th>
+                  <th className="p-2.5">Nama Lengkap</th>
+                  <th className="p-2.5">No Telpon Terdaftar</th>
+                  <th className="p-2.5">Bukti Transfer</th>
+                  <th className="p-2.5">Total Refund</th>
+                  <th className="p-2.5">Refund ke ?</th>
+                  <th className="p-2.5 text-right">Aksi</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-cream-200">
+                {filteredRows.map((row) => {
+                  const isSelected = selectedId === row.id;
+                  return (
+                    <tr
+                      key={row.id}
+                      className={
+                        isSelected
+                          ? 'bg-rosebrand-50/80'
+                          : 'hover:bg-cream-50/60'
+                      }
+                    >
+                      <td className="p-2.5 whitespace-nowrap text-[11px] text-espresso-700/80">
+                        {row.timestamp || '-'}
+                      </td>
+                      <td className="p-2.5 font-bold text-espresso-900">
+                        {row.customerName}
+                      </td>
+                      <td className="p-2.5 text-[11px]">
+                        <p className="font-mono text-espresso-900">{row.phoneRaw || '-'}</p>
+                        {row.phoneNormalized && row.phoneNormalized !== row.phoneRaw && (
+                          <span className="text-[10px] text-emerald-700 font-mono">
+                            WA: {row.phoneNormalized}
+                          </span>
+                        )}
+                      </td>
+                      <td className="p-2.5 whitespace-nowrap">
+                        {row.transferProofUrl ? (
+                          <a
+                            href={row.transferProofUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-rosebrand-600 font-bold hover:underline"
+                          >
+                            Lihat Bukti →
+                          </a>
+                        ) : (
+                          <span className="text-espresso-700/40">-</span>
+                        )}
+                      </td>
+                      <td className="p-2.5 font-bold text-rosebrand-600 whitespace-nowrap">
+                        {row.refundAmount > 0
+                          ? formatRupiah(row.refundAmount)
+                          : row.refundAmountRaw || '-'}
+                      </td>
+                      <td className="p-2.5 max-w-[230px]">
+                        {row.refundTarget ? (
+                          <span className="text-espresso-900 font-semibold">
+                            {row.refundTarget}
+                          </span>
+                        ) : (
+                          <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">
+                            Belum diisi
+                          </span>
+                        )}
+                      </td>
+                      <td className="p-2.5 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => handleSelectRow(row)}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                            isSelected
+                              ? 'bg-espresso-900 text-white'
+                              : 'bg-rosebrand-500 hover:bg-rosebrand-600 text-white'
+                          }`}
+                        >
+                          {isSelected ? 'Dipilih' : 'Pilih'}
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Form + Receipt Upload + WA Message */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Left Column: Customer Picker + Upload Receipt */}
+        {/* Left Column */}
         <div className="space-y-5">
-          {/* Customer Picker / Manual Input */}
           <div className="bg-white rounded-xl border border-cream-200 p-5 shadow-xs space-y-4">
             <div className="flex items-center justify-between border-b border-cream-200 pb-2">
               <h3 className="text-sm font-bold text-espresso-900">
-                1. Data Customer Tujuan
+                1. Detail Refund (Sesuai Kolom Excel)
               </h3>
               <button
                 type="button"
@@ -325,41 +535,32 @@ export default function RefundSender() {
               </button>
             </div>
 
-            {/* Pick from existing order list */}
-            <div className="bg-cream-50 border border-cream-200 rounded-lg p-3 space-y-2">
-              <label className="block text-[11px] font-bold text-espresso-800">
-                Ambil dari List Orderan ({loadingInit ? '...' : customers.length} customer)
-              </label>
-              <input
-                type="text"
-                placeholder="Cari cepat nama atau no HP..."
-                value={listSearch}
-                onChange={(e) => setListSearch(e.target.value)}
-                className="w-full text-xs border border-cream-300 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-rosebrand-500"
-              />
-              <select
-                value={selectedKey}
-                onChange={(e) => handleSelectCustomer(e.target.value)}
-                className="w-full text-xs border border-cream-300 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-rosebrand-500 font-medium"
-              >
-                <option value="">-- Pilih dari List atau ketik manual di bawah --</option>
-                {filteredCustomers.map((c) => (
-                  <option key={c.key} value={c.key}>
-                    {c.customerName} ({c.phone || 'Tanpa No HP'})
-                    {c.dpAmount > 0 ? ` — DP ${formatRupiah(c.dpAmount)}` : ''}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {(capWaktu || transferProofUrl) && (
+              <div className="bg-cream-50 border border-cream-200 rounded-lg px-3 py-2 text-[11px] flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  <strong>Cap waktu:</strong> {capWaktu || '-'}
+                </span>
+                {transferProofUrl && (
+                  <a
+                    href={transferProofUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-bold text-rosebrand-600 hover:underline"
+                  >
+                    Buka Bukti Transfer Customer →
+                  </a>
+                )}
+              </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-espresso-800 mb-1">
-                  Nama Customer *
+                  Nama Lengkap *
                 </label>
                 <input
                   type="text"
-                  placeholder="Contoh: Kak Sari"
+                  placeholder="Contoh: Farrasputri"
                   value={customerName}
                   onChange={(e) => setCustomerName(e.target.value)}
                   className="w-full text-xs border border-cream-300 rounded-lg px-3 py-2 bg-cream-50/50 focus:outline-none focus:ring-2 focus:ring-rosebrand-500"
@@ -368,7 +569,7 @@ export default function RefundSender() {
 
               <div>
                 <label className="block text-xs font-semibold text-espresso-800 mb-1">
-                  No. WhatsApp *
+                  No Telpon Terdaftar / WA *
                 </label>
                 <input
                   type="text"
@@ -383,23 +584,39 @@ export default function RefundSender() {
                     <strong className={normalizedPhonePreview ? 'text-emerald-700' : 'text-red-600'}>
                       {normalizedPhonePreview || 'Belum valid'}
                     </strong>
+                    {phoneRawInfo && phoneRawInfo !== phoneInput ? ` (Asli: ${phoneRawInfo})` : ''}
                   </span>
                 )}
               </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-espresso-800 mb-1">
-                Nominal Refund (Rp) — Opsional
-              </label>
-              <input
-                type="number"
-                min={0}
-                step={1000}
-                value={refundAmount}
-                onChange={(e) => setRefundAmount(Math.max(0, Number(e.target.value) || 0))}
-                className="w-full text-xs border border-cream-300 rounded-lg px-3 py-2 bg-cream-50/50 focus:outline-none focus:ring-2 focus:ring-rosebrand-500"
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-espresso-800 mb-1">
+                  Total Refund (Rp)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step={1000}
+                  value={refundAmount}
+                  onChange={(e) => setRefundAmount(Math.max(0, Number(e.target.value) || 0))}
+                  className="w-full text-xs border border-cream-300 rounded-lg px-3 py-2 bg-cream-50/50 focus:outline-none focus:ring-2 focus:ring-rosebrand-500 font-bold text-rosebrand-600"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-espresso-800 mb-1">
+                  Refund ke ? (Bank - Norek - Atas nama / Ewallet - No)
+                </label>
+                <input
+                  type="text"
+                  placeholder="Contoh: 1. BCA - 6760709415 - ZHAFIRA FARRAS PUTRI"
+                  value={refundTarget}
+                  onChange={(e) => setRefundTarget(e.target.value)}
+                  className="w-full text-xs border border-cream-300 rounded-lg px-3 py-2 bg-cream-50/50 focus:outline-none focus:ring-2 focus:ring-rosebrand-500"
+                />
+              </div>
             </div>
           </div>
 
@@ -456,83 +673,84 @@ export default function RefundSender() {
           </div>
         </div>
 
-        {/* Right Column: Message Editor & Actions */}
-        <div className="space-y-5">
-          <div className="bg-white rounded-xl border border-cream-200 p-5 shadow-xs space-y-4">
-            <div className="flex items-center justify-between border-b border-cream-200 pb-2">
-              <h3 className="text-sm font-bold text-espresso-900">
-                3. Pesan WhatsApp
-              </h3>
-              {isCustomMessage && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsCustomMessage(false);
-                    setMessageText(formatRefundMessage(customerName, refundAmount));
-                  }}
-                  className="text-xs font-semibold text-rosebrand-600 hover:underline"
-                >
-                  Pakai Teks Default
-                </button>
-              )}
-            </div>
-
-            <textarea
-              rows={9}
-              value={messageText}
-              onChange={(e) => {
-                setIsCustomMessage(true);
-                setMessageText(e.target.value);
-              }}
-              className="w-full text-xs font-mono border border-cream-300 rounded-lg p-3 bg-cream-50/40 focus:outline-none focus:ring-2 focus:ring-rosebrand-500"
-            />
-
-            <div className="flex flex-col sm:flex-row gap-2 pt-2">
+        {/* Right Column: WA Message Editor */}
+        <div className="bg-white rounded-xl border border-cream-200 p-5 shadow-xs space-y-4 h-fit">
+          <div className="flex items-center justify-between border-b border-cream-200 pb-2">
+            <h3 className="text-sm font-bold text-espresso-900">
+              3. Pesan WhatsApp
+            </h3>
+            {isCustomMessage && (
               <button
                 type="button"
-                onClick={handleOpenPreview}
-                className="flex-1 px-4 py-2.5 bg-white hover:bg-cream-100 text-espresso-900 border border-cream-300 text-xs sm:text-sm font-bold rounded-xl transition"
+                onClick={() => {
+                  setIsCustomMessage(false);
+                  setMessageText(
+                    formatRefundMessageWithTarget({
+                      customerName,
+                      amount: refundAmount,
+                      refundTarget,
+                      timestamp: capWaktu,
+                    })
+                  );
+                }}
+                className="text-xs font-semibold text-rosebrand-600 hover:underline"
               >
-                Review Pesan
+                Pakai Teks Default
               </button>
-              <button
-                type="button"
-                disabled={sending || waStatus.status !== 'open'}
-                onClick={handleSendRefund}
-                className="flex-1 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-xs sm:text-sm font-bold rounded-xl shadow-xs transition"
-              >
-                {sending ? 'Mengirim ke WhatsApp...' : 'Kirim Pesan + Foto Bukti'}
-              </button>
-            </div>
+            )}
           </div>
 
-          {/* Session Sent History */}
-          {sentHistory.length > 0 && (
-            <div className="bg-white rounded-xl border border-cream-200 p-4 shadow-xs space-y-2">
-              <h4 className="text-xs font-bold uppercase text-espresso-700/70">
-                Terkirim Sesi Ini ({sentHistory.length})
-              </h4>
-              <div className="space-y-1.5 max-h-48 overflow-y-auto">
-                {sentHistory.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex items-center justify-between text-xs bg-emerald-50/60 border border-emerald-200 rounded-lg px-3 py-2"
-                  >
-                    <div>
-                      <strong className="text-espresso-900">{item.customerName}</strong>{' '}
-                      <span className="font-mono text-espresso-700">({item.phone})</span>
-                    </div>
-                    <span className="text-[11px] text-emerald-700 font-semibold">
-                      {item.amount > 0 ? `${formatRupiah(item.amount)} • ` : ''}
-                      {item.sentAt}
-                    </span>
-                  </div>
-                ))}
-              </div>
+          <textarea
+            rows={10}
+            value={messageText}
+            onChange={(e) => {
+              setIsCustomMessage(true);
+              setMessageText(e.target.value);
+            }}
+            className="w-full text-xs font-mono border border-cream-300 rounded-lg p-3 bg-cream-50/40 focus:outline-none focus:ring-2 focus:ring-rosebrand-500"
+          />
+
+          <div className="flex flex-col sm:flex-row gap-2 pt-2">
+            <button
+              type="button"
+              onClick={handleOpenPreview}
+              className="flex-1 px-4 py-2.5 bg-white hover:bg-cream-100 text-espresso-900 border border-cream-300 text-xs sm:text-sm font-bold rounded-xl transition"
+            >
+              Review Pesan
+            </button>
+            <button
+              type="button"
+              disabled={sending || waStatus.status !== 'open'}
+              onClick={handleSendRefund}
+              className="flex-1 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-xs sm:text-sm font-bold rounded-xl shadow-xs transition"
+            >
+              {sending ? 'Mengirim ke WhatsApp...' : 'Kirim Pesan + Foto Bukti'}
+            </button>
+          </div>
+          {normalizedPhonePreview && (
+            <div className="text-right">
+              <a
+                href={`https://wa.me/${normalizedPhonePreview}?text=${encodeURIComponent(
+                  messageText
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs font-semibold text-emerald-700 hover:underline"
+              >
+                Atau buka chat manual via WA Web (wa.me) →
+              </a>
             </div>
           )}
         </div>
       </div>
+
+      {/* Persistent Refund Delivery History */}
+      <WaLogsPanel
+        defaultType="refund"
+        refreshKey={logsRefreshKey}
+        title="Log History Pengiriman Bukti Refund (Berhasil / Gagal)"
+        compact
+      />
 
       {/* Review / Preview Modal */}
       {showPreview && (
@@ -551,6 +769,7 @@ export default function RefundSender() {
                 </h3>
                 <p className="text-xs text-espresso-700/70">
                   Tujuan: <strong>{customerName}</strong> ({normalizedPhonePreview})
+                  {refundTarget ? ` • ${refundTarget}` : ''}
                 </p>
               </div>
               <button

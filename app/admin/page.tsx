@@ -245,7 +245,7 @@ export default function AdminPage() {
                 ? 'Kirim nota tagihan ongkir (tulisan + gambar QRIS Jastipbunn) via WhatsApp, satuan atau batch Excel.'
                 : activeTab === 'wa_logs'
                 ? 'Riwayat lengkap pengiriman WhatsApp (berhasil / gagal + alasan error) dari semua menu.'
-                : 'Kirim bukti refund transfer & capture resi ke WhatsApp customer.'}
+                : 'Data refund sync realtime tiap 5 menit dari Spreadsheet baru + kirim bukti transfer via WhatsApp.'}
             </p>
           </div>
         </div>
