@@ -4,10 +4,11 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import AdminMarketBookings from './AdminMarketBookings';
 import AdminMarketCatalog from './AdminMarketCatalog';
+import OngkirSender from './OngkirSender';
 import OrdersManager from './OrdersManager';
 import RefundSender from './RefundSender';
 
-type AdminTab = 'market_bookings' | 'market_catalog' | 'orders' | 'refund';
+type AdminTab = 'market_bookings' | 'market_catalog' | 'orders' | 'ongkir' | 'refund';
 
 export default function AdminPage() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -239,6 +240,8 @@ export default function AdminPage() {
                 ? 'Kelola event dan daftar produk marketplace Jastipbunn (Supabase).'
                 : activeTab === 'orders'
                 ? 'Scan Spreadsheet tiap 1 menit ke Cloud Database, Print Nota & Tagihan WhatsApp.'
+                : activeTab === 'ongkir'
+                ? 'Kirim nota tagihan ongkir (tulisan + gambar QRIS Jastipbunn) via WhatsApp, satuan atau batch Excel.'
                 : 'Kirim bukti refund transfer & capture resi ke WhatsApp customer.'}
             </p>
           </div>
@@ -292,6 +295,16 @@ export default function AdminPage() {
           Orderan Sheet &amp; WA
         </button>
         <button
+          onClick={() => setActiveTab('ongkir')}
+          className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition ${
+            activeTab === 'ongkir'
+              ? 'bg-rosebrand-500 text-white shadow-xs'
+              : 'bg-white text-espresso-800 border border-cream-300 hover:bg-cream-100'
+          }`}
+        >
+          Kirim Nota Ongkir
+        </button>
+        <button
           onClick={() => setActiveTab('refund')}
           className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition ${
             activeTab === 'refund'
@@ -309,6 +322,8 @@ export default function AdminPage() {
         <AdminMarketCatalog />
       ) : activeTab === 'orders' ? (
         <OrdersManager />
+      ) : activeTab === 'ongkir' ? (
+        <OngkirSender />
       ) : (
         <RefundSender />
       )}

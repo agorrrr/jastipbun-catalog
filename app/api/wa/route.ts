@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { isAdminAuthenticated } from '../../lib/admin-auth';
 import { renderNotaPngBuffer } from '../../lib/nota-image';
 import { formatWaInvoiceMessage } from '../../lib/orders-parser';
+import { normalizePhone } from '../../lib/orders-parser';
 import { readOrdersDb, updateOrderRecord } from '../../lib/orders-store';
 import { isCloudflareRuntime, isServerlessRuntime } from '../../lib/runtime';
 import {
@@ -184,6 +185,201 @@ export async function POST(req: Request) {
         const msg = err instanceof Error ? err.message : 'Gagal mengirim pesan WhatsApp';
         return NextResponse.json({ error: msg }, { status: 400 });
       }
+    }
+
+    if (action === 'send_custom_batch') {
+      const rawItems = Array.isArray(payload?.items) ? payload.items : [];
+      if (rawItems.length === 0) {
+        return NextResponse.json({ error: 'Tidak ada item untuk dikirim' }, { status: 400 });
+      }
+      if (rawItems.length > 20) {
+        return NextResponse.json(
+          { error: 'Maksimal 20 pesan per batch request.' },
+          { status: 400 }
+        );
+      }
+
+      const prepared: Array<{
+        id: string;
+        customerName: string;
+        phone: string;
+        text: string;
+        imageBuffer?: Buffer;
+        imageMime: string;
+      }> = [];
+
+      const preErrors: Array<{
+        id: string;
+        customerName: string;
+        phone: string;
+        ok: boolean;
+        error: string;
+      }> = [];
+
+      for (const raw of rawItems) {
+        const id = String(raw?.id || '');
+        const customerName = String(raw?.customerName || '').trim() || 'Customer';
+        const phoneRaw = String(raw?.phone || '').trim();
+        const phoneNorm = normalizePhone(phoneRaw);
+        const text = String(raw?.text || '').trim();
+        const imageDataUrl = String(raw?.imageDataUrl || '').trim();
+
+        if (!phoneNorm) {
+          preErrors.push({
+            id,
+            customerName,
+            phone: phoneRaw,
+            ok: false,
+            error: `Nomor WA tidak valid (${phoneRaw || 'kosong'})`,
+          });
+          continue;
+        }
+        if (!text && !imageDataUrl) {
+          preErrors.push({
+            id,
+            customerName,
+            phone: phoneNorm,
+            ok: false,
+            error: 'Isi pesan dan gambar nota kosong',
+          });
+          continue;
+        }
+
+        let imageBuffer: Buffer | undefined;
+        let imageMime = 'image/png';
+        if (imageDataUrl) {
+          const match = imageDataUrl.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/);
+          if (!match) {
+            preErrors.push({
+              id,
+              customerName,
+              phone: phoneNorm,
+              ok: false,
+              error: 'Format gambar nota tidak valid',
+            });
+            continue;
+          }
+          imageMime = match[1];
+          imageBuffer = Buffer.from(match[2], 'base64');
+        }
+
+        prepared.push({ id, customerName, phone: phoneNorm, text, imageBuffer, imageMime });
+      }
+
+      if (prepared.length === 0) {
+        return NextResponse.json({ success: true, results: preErrors });
+      }
+
+      // Path A: Vercel serverless using encrypted cloud WA session (1 socket for entire batch)
+      if (!gw.enabled && isServerlessRuntime() && !isCloudflareRuntime()) {
+        const cloudMeta = await getCloudWaMeta();
+        if (!cloudMeta) {
+          return NextResponse.json(
+            {
+              error: 'Cache login WhatsApp belum ada di cloud. Klik "Scan QR WhatsApp" terlebih dahulu.',
+            },
+            { status: 400 }
+          );
+        }
+
+        const cloudResults = await sendInvoicesViaCloudAuth(
+          prepared.map((it) => ({
+            orderId: it.id,
+            customerName: it.customerName,
+            phone: it.phone,
+            text: it.text,
+            imageBuffer: it.imageBuffer,
+            imageMime: it.imageMime,
+          }))
+        );
+
+        const mapped = cloudResults.map((r) => ({
+          id: r.orderId,
+          customerName: r.customerName,
+          phone: r.phone,
+          ok: r.ok,
+          error: r.error,
+        }));
+
+        return NextResponse.json({
+          success: true,
+          results: [...preErrors, ...mapped],
+        });
+      }
+
+      if (!gw.enabled && isCloudflareRuntime()) {
+        return NextResponse.json(
+          {
+            error:
+              'Kirim otomatis Baileys tidak bisa jalan langsung di Cloudflare Workers. Gunakan Vercel (/admin) atau Server Baileys Eksternal.',
+          },
+          { status: 400 }
+        );
+      }
+
+      // Path B: External gateway OR Local live socket
+      if (!gw.enabled && getWaState().status !== 'open') {
+        return NextResponse.json(
+          { error: 'WhatsApp belum terhubung. Scan QR terlebih dahulu.' },
+          { status: 400 }
+        );
+      }
+
+      const results: Array<{
+        id: string;
+        customerName: string;
+        phone: string;
+        ok: boolean;
+        error?: string;
+      }> = [...preErrors];
+
+      for (let i = 0; i < prepared.length; i++) {
+        const item = prepared[i];
+        try {
+          if (gw.enabled) {
+            await callGateway(gw, '/send', {
+              method: 'POST',
+              body: JSON.stringify({
+                phone: item.phone,
+                text: item.text,
+                ...(item.imageBuffer
+                  ? {
+                      imageBase64: item.imageBuffer.toString('base64'),
+                      imageMime: item.imageMime,
+                    }
+                  : {}),
+              }),
+            });
+          } else {
+            await sendWhatsAppText(
+              item.phone,
+              item.text,
+              item.imageBuffer,
+              item.imageMime
+            );
+          }
+          results.push({
+            id: item.id,
+            customerName: item.customerName,
+            phone: item.phone,
+            ok: true,
+          });
+        } catch (err: unknown) {
+          results.push({
+            id: item.id,
+            customerName: item.customerName,
+            phone: item.phone,
+            ok: false,
+            error: err instanceof Error ? err.message : 'Gagal kirim WA',
+          });
+        }
+
+        if (i < prepared.length - 1) {
+          await sleep(1600 + Math.floor(Math.random() * 800));
+        }
+      }
+
+      return NextResponse.json({ success: true, results });
     }
 
     if (action === 'send_invoices') {

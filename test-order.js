@@ -265,4 +265,61 @@ for (const item of seed) {
   assert.ok(fs.existsSync(imgDiskPath), `Missing image asset: ${imgDiskPath}`);
 }
 
+// 9. Ongkir Excel/CSV batch parser & WA invoice formatter
+const ongkir = loadTsModule('app/lib/ongkir-parser.ts');
+assert.strictEqual(ongkir.parseRupiahAmount(15000), 15000);
+assert.strictEqual(ongkir.parseRupiahAmount('Rp 24.500'), 24500);
+assert.strictEqual(ongkir.parseRupiahAmount('Rp18.000,00'), 18000);
+assert.strictEqual(ongkir.parseRupiahAmount('32,000'), 32000);
+assert.strictEqual(ongkir.parseRupiahAmount(''), 0);
+
+const colsOngkir = ongkir.detectOngkirColumns([
+  'No WA',
+  'Nama Pelanggan',
+  'Total Tagihan Ongkir',
+  'Ekspedisi',
+]);
+assert.strictEqual(colsOngkir.phone, 0);
+assert.strictEqual(colsOngkir.name, 1);
+assert.strictEqual(colsOngkir.amount, 2);
+assert.strictEqual(colsOngkir.note, 3);
+
+const parsedExcelRows = ongkir.parseOngkirTableRows([
+  ['Nama', 'No WA', 'Total Tagihan Ongkir', 'Catatan'],
+  ['Sari', '081234567890', 'Rp 15.000', 'JNE Reg 1kg'],
+  ['Rina', 85678901234, 24000, 'J&T 2kg'],
+  ['', '', ''],
+]);
+assert.strictEqual(parsedExcelRows.length, 2);
+assert.strictEqual(parsedExcelRows[0].customerName, 'Sari');
+assert.strictEqual(parsedExcelRows[0].phoneNormalized, '6281234567890');
+assert.strictEqual(parsedExcelRows[0].amount, 15000);
+assert.strictEqual(parsedExcelRows[0].note, 'JNE Reg 1kg');
+assert.strictEqual(parsedExcelRows[1].phoneNormalized, '6285678901234');
+assert.strictEqual(parsedExcelRows[1].amount, 24000);
+
+const pastedRows = ongkir.parseOngkirPastedOrCsv(
+  'Nama\tNo WA\tOngkir\nBudi\t081999888777\t19000\nAni\t+62 813-1111-2222\t27.000'
+);
+assert.strictEqual(pastedRows.length, 2);
+assert.strictEqual(pastedRows[0].amount, 19000);
+assert.strictEqual(pastedRows[1].phoneNormalized, '6281311112222');
+assert.strictEqual(pastedRows[1].amount, 27000);
+
+const ongkirMsg = ongkir.formatOngkirWaMessage({
+  customerName: 'Sari',
+  amount: 15000,
+  note: 'JNE Reg 1kg',
+  paymentInstructions: 'Scan QRIS lalu kirim bukti transfer.',
+  bankAccounts: [{ bank: 'BCA', number: '1234567890', holder: 'Jastipbunn' }],
+  hasQris: true,
+});
+assert.ok(ongkirMsg.includes('Halo Kak *Sari*'));
+assert.ok(ongkirMsg.includes('ONGKIR'));
+assert.ok(ongkirMsg.includes('Jastipbunn'));
+assert.ok(ongkirMsg.includes('Rp 15.000'));
+assert.ok(ongkirMsg.includes('QRIS Jastipbunn'));
+assert.ok(ongkirMsg.includes('BCA • 1234567890 • a.n. Jastipbunn'));
+assert.ok(ongkirMsg.includes('Petunjuk Pembayaran'));
+
 console.log('ALL ORDERS & MARKETPLACE CHECKS PASSED');
