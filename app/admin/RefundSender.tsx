@@ -227,6 +227,9 @@ export default function RefundSender() {
         body: JSON.stringify({
           action: 'send_custom',
           payload: {
+            logType: 'refund',
+            amount: refundAmount > 0 ? refundAmount : undefined,
+            note: 'Bukti Refund',
             customerName: customerName.trim(),
             phone: normalizedPhonePreview,
             text: messageText.trim(),

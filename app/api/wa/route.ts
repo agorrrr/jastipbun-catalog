@@ -15,6 +15,7 @@ import {
 } from '../../lib/wa-baileys';
 import { callGateway, dispatchWaMessage, getGatewayConfig } from '../../lib/wa-dispatch';
 import { clearCloudWaAuth, getCloudWaMeta } from '../../lib/wa-cloud-auth';
+import { appendWaLogs, normalizeWaLogType, type WaLogEntry } from '../../lib/wa-logs';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -172,6 +173,10 @@ export async function POST(req: Request) {
         imageBuffer = Buffer.from(match[2], 'base64');
       }
 
+      const logType = normalizeWaLogType(payload?.logType);
+      const amountVal = Number(payload?.amount) || 0;
+      const noteVal = String(payload?.note || '').trim();
+
       try {
         const sent = await dispatchWaMessage({
           customerName,
@@ -180,14 +185,38 @@ export async function POST(req: Request) {
           imageBuffer,
           imageMime,
         });
+        await appendWaLogs([
+          {
+            type: logType,
+            customerName,
+            phone: sent.phone,
+            status: 'sent',
+            amount: amountVal > 0 ? amountVal : undefined,
+            note: noteVal || undefined,
+            messagePreview: text,
+          },
+        ]);
         return NextResponse.json({ success: true, phone: sent.phone });
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : 'Gagal mengirim pesan WhatsApp';
+        await appendWaLogs([
+          {
+            type: logType,
+            customerName,
+            phone: normalizePhone(phoneRaw) || phoneRaw,
+            status: 'failed',
+            amount: amountVal > 0 ? amountVal : undefined,
+            note: noteVal || undefined,
+            messagePreview: text,
+            error: msg,
+          },
+        ]);
         return NextResponse.json({ error: msg }, { status: 400 });
       }
     }
 
     if (action === 'send_custom_batch') {
+      const batchLogType = normalizeWaLogType(payload?.logType || 'ongkir');
       const rawItems = Array.isArray(payload?.items) ? payload.items : [];
       if (rawItems.length === 0) {
         return NextResponse.json({ error: 'Tidak ada item untuk dikirim' }, { status: 400 });
@@ -204,6 +233,8 @@ export async function POST(req: Request) {
         customerName: string;
         phone: string;
         text: string;
+        amount?: number;
+        note?: string;
         imageBuffer?: Buffer;
         imageMime: string;
       }> = [];
@@ -222,6 +253,8 @@ export async function POST(req: Request) {
         const phoneRaw = String(raw?.phone || '').trim();
         const phoneNorm = normalizePhone(phoneRaw);
         const text = String(raw?.text || '').trim();
+        const amount = Number(raw?.amount) || 0;
+        const note = String(raw?.note || '').trim();
         const imageDataUrl = String(raw?.imageDataUrl || '').trim();
 
         if (!phoneNorm) {
@@ -263,23 +296,52 @@ export async function POST(req: Request) {
           imageBuffer = Buffer.from(match[2], 'base64');
         }
 
-        prepared.push({ id, customerName, phone: phoneNorm, text, imageBuffer, imageMime });
+        prepared.push({
+          id,
+          customerName,
+          phone: phoneNorm,
+          text,
+          amount: amount > 0 ? amount : undefined,
+          note: note || undefined,
+          imageBuffer,
+          imageMime,
+        });
       }
 
+      const preLogEntries = preErrors.map((e) => ({
+        type: batchLogType,
+        customerName: e.customerName,
+        phone: e.phone,
+        status: 'failed' as const,
+        error: e.error,
+      }));
+
       if (prepared.length === 0) {
+        await appendWaLogs(preLogEntries);
         return NextResponse.json({ success: true, results: preErrors });
       }
+
+      const preparedById = new Map(prepared.map((it) => [it.id, it]));
 
       // Path A: Vercel serverless using encrypted cloud WA session (1 socket for entire batch)
       if (!gw.enabled && isServerlessRuntime() && !isCloudflareRuntime()) {
         const cloudMeta = await getCloudWaMeta();
         if (!cloudMeta) {
-          return NextResponse.json(
-            {
-              error: 'Cache login WhatsApp belum ada di cloud. Klik "Scan QR WhatsApp" terlebih dahulu.',
-            },
-            { status: 400 }
-          );
+          const errMsg = 'Cache login WhatsApp belum ada di cloud. Klik "Scan QR WhatsApp" terlebih dahulu.';
+          await appendWaLogs([
+            ...preLogEntries,
+            ...prepared.map((it) => ({
+              type: batchLogType,
+              customerName: it.customerName,
+              phone: it.phone,
+              status: 'failed' as const,
+              amount: it.amount,
+              note: it.note,
+              messagePreview: it.text,
+              error: errMsg,
+            })),
+          ]);
+          return NextResponse.json({ error: errMsg }, { status: 400 });
         }
 
         const cloudResults = await sendInvoicesViaCloudAuth(
@@ -301,6 +363,23 @@ export async function POST(req: Request) {
           error: r.error,
         }));
 
+        await appendWaLogs([
+          ...preLogEntries,
+          ...mapped.map((r) => {
+            const src = preparedById.get(r.id);
+            return {
+              type: batchLogType,
+              customerName: r.customerName,
+              phone: r.phone,
+              status: (r.ok ? 'sent' : 'failed') as 'sent' | 'failed',
+              amount: src?.amount,
+              note: src?.note,
+              messagePreview: src?.text,
+              error: r.error,
+            };
+          }),
+        ]);
+
         return NextResponse.json({
           success: true,
           results: [...preErrors, ...mapped],
@@ -308,21 +387,41 @@ export async function POST(req: Request) {
       }
 
       if (!gw.enabled && isCloudflareRuntime()) {
-        return NextResponse.json(
-          {
-            error:
-              'Kirim otomatis Baileys tidak bisa jalan langsung di Cloudflare Workers. Gunakan Vercel (/admin) atau Server Baileys Eksternal.',
-          },
-          { status: 400 }
-        );
+        const errMsg =
+          'Kirim otomatis Baileys tidak bisa jalan langsung di Cloudflare Workers. Gunakan Vercel (/admin) atau Server Baileys Eksternal.';
+        await appendWaLogs([
+          ...preLogEntries,
+          ...prepared.map((it) => ({
+            type: batchLogType,
+            customerName: it.customerName,
+            phone: it.phone,
+            status: 'failed' as const,
+            amount: it.amount,
+            note: it.note,
+            messagePreview: it.text,
+            error: errMsg,
+          })),
+        ]);
+        return NextResponse.json({ error: errMsg }, { status: 400 });
       }
 
       // Path B: External gateway OR Local live socket
       if (!gw.enabled && getWaState().status !== 'open') {
-        return NextResponse.json(
-          { error: 'WhatsApp belum terhubung. Scan QR terlebih dahulu.' },
-          { status: 400 }
-        );
+        const errMsg = 'WhatsApp belum terhubung. Scan QR terlebih dahulu.';
+        await appendWaLogs([
+          ...preLogEntries,
+          ...prepared.map((it) => ({
+            type: batchLogType,
+            customerName: it.customerName,
+            phone: it.phone,
+            status: 'failed' as const,
+            amount: it.amount,
+            note: it.note,
+            messagePreview: it.text,
+            error: errMsg,
+          })),
+        ]);
+        return NextResponse.json({ error: errMsg }, { status: 400 });
       }
 
       const results: Array<{
@@ -332,6 +431,7 @@ export async function POST(req: Request) {
         ok: boolean;
         error?: string;
       }> = [...preErrors];
+      const sentLogs: Array<Omit<WaLogEntry, 'id' | 'createdAt'>> = [...preLogEntries];
 
       for (let i = 0; i < prepared.length; i++) {
         const item = prepared[i];
@@ -364,13 +464,33 @@ export async function POST(req: Request) {
             phone: item.phone,
             ok: true,
           });
+          sentLogs.push({
+            type: batchLogType,
+            customerName: item.customerName,
+            phone: item.phone,
+            status: 'sent',
+            amount: item.amount,
+            note: item.note,
+            messagePreview: item.text,
+          });
         } catch (err: unknown) {
+          const errStr = err instanceof Error ? err.message : 'Gagal kirim WA';
           results.push({
             id: item.id,
             customerName: item.customerName,
             phone: item.phone,
             ok: false,
-            error: err instanceof Error ? err.message : 'Gagal kirim WA',
+            error: errStr,
+          });
+          sentLogs.push({
+            type: batchLogType,
+            customerName: item.customerName,
+            phone: item.phone,
+            status: 'failed',
+            amount: item.amount,
+            note: item.note,
+            messagePreview: item.text,
+            error: errStr,
           });
         }
 
@@ -379,6 +499,7 @@ export async function POST(req: Request) {
         }
       }
 
+      await appendWaLogs(sentLogs);
       return NextResponse.json({ success: true, results });
     }
 
@@ -430,6 +551,15 @@ export async function POST(req: Request) {
         }
 
         const updatedMeta = await getCloudWaMeta();
+        await appendWaLogs(
+          results.map((r) => ({
+            type: 'invoice' as const,
+            customerName: r.customerName,
+            phone: r.phone,
+            status: (r.ok ? 'sent' : 'failed') as 'sent' | 'failed',
+            error: r.error,
+          }))
+        );
         return NextResponse.json({
           success: true,
           results,
@@ -514,6 +644,16 @@ export async function POST(req: Request) {
           await sleep(jitter);
         }
       }
+
+      await appendWaLogs(
+        results.map((r) => ({
+          type: 'invoice' as const,
+          customerName: r.customerName,
+          phone: r.phone,
+          status: (r.ok ? 'sent' : 'failed') as 'sent' | 'failed',
+          error: r.error,
+        }))
+      );
 
       return NextResponse.json({
         success: true,

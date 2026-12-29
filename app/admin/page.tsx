@@ -7,8 +7,9 @@ import AdminMarketCatalog from './AdminMarketCatalog';
 import OngkirSender from './OngkirSender';
 import OrdersManager from './OrdersManager';
 import RefundSender from './RefundSender';
+import WaLogsPanel from './WaLogsPanel';
 
-type AdminTab = 'market_bookings' | 'market_catalog' | 'orders' | 'ongkir' | 'refund';
+type AdminTab = 'market_bookings' | 'market_catalog' | 'orders' | 'ongkir' | 'refund' | 'wa_logs';
 
 export default function AdminPage() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -242,6 +243,8 @@ export default function AdminPage() {
                 ? 'Scan Spreadsheet tiap 1 menit ke Cloud Database, Print Nota & Tagihan WhatsApp.'
                 : activeTab === 'ongkir'
                 ? 'Kirim nota tagihan ongkir (tulisan + gambar QRIS Jastipbunn) via WhatsApp, satuan atau batch Excel.'
+                : activeTab === 'wa_logs'
+                ? 'Riwayat lengkap pengiriman WhatsApp (berhasil / gagal + alasan error) dari semua menu.'
                 : 'Kirim bukti refund transfer & capture resi ke WhatsApp customer.'}
             </p>
           </div>
@@ -314,6 +317,16 @@ export default function AdminPage() {
         >
           Kirim Bukti Refund
         </button>
+        <button
+          onClick={() => setActiveTab('wa_logs')}
+          className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition ${
+            activeTab === 'wa_logs'
+              ? 'bg-rosebrand-500 text-white shadow-xs'
+              : 'bg-white text-espresso-800 border border-cream-300 hover:bg-cream-100'
+          }`}
+        >
+          Log Kirim WA
+        </button>
       </div>
 
       {activeTab === 'market_bookings' ? (
@@ -324,6 +337,8 @@ export default function AdminPage() {
         <OrdersManager />
       ) : activeTab === 'ongkir' ? (
         <OngkirSender />
+      ) : activeTab === 'wa_logs' ? (
+        <WaLogsPanel defaultType="all" title="Log History Pengiriman WhatsApp" />
       ) : (
         <RefundSender />
       )}

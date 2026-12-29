@@ -9,6 +9,7 @@ import {
 } from '../../../../../lib/sqlite-db';
 import { createSupabaseAdminClient } from '../../../../../lib/supabase/server';
 import { dispatchWaMessage } from '../../../../../lib/wa-dispatch';
+import { appendWaLogs } from '../../../../../lib/wa-logs';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -55,8 +56,30 @@ export async function PATCH(
             ].join('\n');
             await dispatchWaMessage({ customerName: updated.customer_name, phone: updated.customer_phone, text });
             waSent = true;
+            await appendWaLogs([
+              {
+                type: 'booking',
+                customerName: updated.customer_name,
+                phone: updated.customer_phone,
+                status: 'sent',
+                amount: Number(updated.total_payable) || undefined,
+                note: `${updated.booking_code} (LUNAS)`,
+                messagePreview: text,
+              },
+            ]);
           } catch (err: unknown) {
             waError = err instanceof Error ? err.message : 'Gagal kirim notif WA';
+            await appendWaLogs([
+              {
+                type: 'booking',
+                customerName: updated.customer_name,
+                phone: updated.customer_phone,
+                status: 'failed',
+                amount: Number(updated.total_payable) || undefined,
+                note: `${updated.booking_code} (LUNAS)`,
+                error: waError,
+              },
+            ]);
           }
         }
         return NextResponse.json({ booking: updated, waSent, waError });
@@ -125,8 +148,30 @@ export async function PATCH(
           });
           await dispatchWaMessage({ customerName: updated.customer_name, phone: updated.customer_phone, text: msgText });
           waSent = true;
+          await appendWaLogs([
+            {
+              type: 'booking',
+              customerName: updated.customer_name,
+              phone: updated.customer_phone,
+              status: 'sent',
+              amount: Number(updated.total_payable) || undefined,
+              note: updated.booking_code,
+              messagePreview: msgText,
+            },
+          ]);
         } catch (err: unknown) {
           waError = err instanceof Error ? err.message : 'Gagal kirim notif WA';
+          await appendWaLogs([
+            {
+              type: 'booking',
+              customerName: updated.customer_name,
+              phone: updated.customer_phone,
+              status: 'failed',
+              amount: Number(updated.total_payable) || undefined,
+              note: updated.booking_code,
+              error: waError,
+            },
+          ]);
         }
       }
       return NextResponse.json({ booking: updated, waSent, waError });
@@ -177,8 +222,30 @@ export async function PATCH(
             text,
           });
           waSent = true;
+          await appendWaLogs([
+            {
+              type: 'booking',
+              customerName: updated.customer_name,
+              phone: updated.customer_phone,
+              status: 'sent',
+              amount: Number(updated.total_payable) || undefined,
+              note: `${updated.booking_code} (LUNAS)`,
+              messagePreview: text,
+            },
+          ]);
         } catch (err: unknown) {
           waError = err instanceof Error ? err.message : 'Gagal kirim notif WA';
+          await appendWaLogs([
+            {
+              type: 'booking',
+              customerName: updated.customer_name,
+              phone: updated.customer_phone,
+              status: 'failed',
+              amount: Number(updated.total_payable) || undefined,
+              note: `${updated.booking_code} (LUNAS)`,
+              error: waError,
+            },
+          ]);
         }
       }
 
@@ -304,8 +371,30 @@ export async function PATCH(
           text: msgText,
         });
         waSent = true;
+        await appendWaLogs([
+          {
+            type: 'booking',
+            customerName: updated.customer_name,
+            phone: updated.customer_phone,
+            status: 'sent',
+            amount: Number(updated.total_payable) || undefined,
+            note: updated.booking_code,
+            messagePreview: msgText,
+          },
+        ]);
       } catch (err: unknown) {
         waError = err instanceof Error ? err.message : 'Gagal kirim notif WA';
+        await appendWaLogs([
+          {
+            type: 'booking',
+            customerName: updated.customer_name,
+            phone: updated.customer_phone,
+            status: 'failed',
+            amount: Number(updated.total_payable) || undefined,
+            note: updated.booking_code,
+            error: waError,
+          },
+        ]);
       }
     }
 

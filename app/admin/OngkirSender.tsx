@@ -17,6 +17,7 @@ import { renderOngkirNotaDataUrl } from '../lib/ongkir-nota-client';
 import { formatRupiah, normalizePhone } from '../lib/orders-parser';
 import type { OrderRecord } from '../lib/types';
 import WaConnectBox from './WaConnectBox';
+import WaLogsPanel from './WaLogsPanel';
 
 interface CustomerPick {
   key: string;
@@ -68,6 +69,7 @@ export default function OngkirSender() {
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewText, setPreviewText] = useState('');
   const [previewSending, setPreviewSending] = useState(false);
+  const [logsRefreshKey, setLogsRefreshKey] = useState(0);
 
   const loadSettingsAndCustomers = useCallback(async () => {
     try {
@@ -362,6 +364,9 @@ export default function OngkirSender() {
         body: JSON.stringify({
           action: 'send_custom',
           payload: {
+            logType: 'ongkir',
+            amount: previewRow.amount,
+            note: previewRow.note,
             customerName: previewRow.customerName,
             phone: previewRow.phoneNormalized,
             text: previewText,
@@ -370,6 +375,7 @@ export default function OngkirSender() {
         }),
       });
       const data = await res.json();
+      setLogsRefreshKey((k) => k + 1);
       if (!res.ok) {
         updateRow(previewRow.id, {
           status: 'failed',
@@ -440,6 +446,8 @@ export default function OngkirSender() {
             id: r.id,
             customerName: r.customerName,
             phone: r.phoneNormalized,
+            amount: r.amount,
+            note: r.note,
             text,
             imageDataUrl: png,
           });
@@ -450,10 +458,11 @@ export default function OngkirSender() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             action: 'send_custom_batch',
-            payload: { items: payloadItems },
+            payload: { logType: 'ongkir', items: payloadItems },
           }),
         });
         const data = await res.json();
+        setLogsRefreshKey((k) => k + 1);
 
         if (!res.ok) {
           for (const r of chunk) {
@@ -1178,6 +1187,14 @@ export default function OngkirSender() {
           </div>
         )}
       </div>
+
+      {/* Persistent Delivery History Log */}
+      <WaLogsPanel
+        defaultType="ongkir"
+        refreshKey={logsRefreshKey}
+        title="Log History Pengiriman WA (Berhasil / Gagal)"
+        compact
+      />
 
       {/* Preview Nota Modal (PNG with QRIS + Editable WA Message) */}
       {previewRow && (
