@@ -23,21 +23,41 @@ function enrichRowsWithMarks(
     }
   }
 
-  // Track phones explicitly marked refunded on any row (to flag duplicate submissions)
-  const markedRowsByPhone = new Map<string, Array<{ rowKey: string; updatedAt: string }>>();
+  // Track phones marked refunded via sheet OR explicit mark (to flag duplicate submissions)
+  const refundedRowsByPhone = new Map<string, Array<{ rowKey: string; updatedAt: string }>>();
+  for (const row of rows) {
+    if (!row.sheetStatusRefunded) continue;
+    const ph = String(row.phoneNormalized || '').replace(/\D/g, '');
+    if (ph.length < 9) continue;
+    const list = refundedRowsByPhone.get(ph) || [];
+    list.push({ rowKey: row.rowKey, updatedAt: '' });
+    refundedRowsByPhone.set(ph, list);
+  }
   for (const m of Object.values(marks)) {
     if (!m.refunded) continue;
     const ph = String(m.phone || '').replace(/\D/g, '');
     if (ph.length < 9) continue;
-    const list = markedRowsByPhone.get(ph) || [];
+    const list = refundedRowsByPhone.get(ph) || [];
     list.push({ rowKey: m.rowKey, updatedAt: m.updatedAt });
-    markedRowsByPhone.set(ph, list);
+    refundedRowsByPhone.set(ph, list);
   }
 
   return rows.map((row) => {
     const exactMark = marks[row.rowKey];
     const phoneDigits = String(row.phoneNormalized || '').replace(/\D/g, '');
 
+    // 1. Source of truth: Status Refund column directly from Excel / Google Sheet
+    if (row.sheetStatusRefunded) {
+      return {
+        ...row,
+        isRefunded: true,
+        refundStatusSource: 'sheet' as const,
+        refundedAt: exactMark?.refunded ? exactMark.updatedAt : undefined,
+        refundMatchType: 'row' as const,
+      };
+    }
+
+    // 2. Persistent mark from admin checkbox / WA send
     if (exactMark) {
       if (exactMark.refunded) {
         return {
@@ -55,19 +75,21 @@ function enrichRowsWithMarks(
       };
     }
 
-    // Fallback: check duplicate submission with same phone explicitly marked refunded
-    const otherMarks =
+    // Fallback: check duplicate submission with same phone refunded via Excel or mark
+    const otherRefunds =
       phoneDigits.length >= 9
-        ? (markedRowsByPhone.get(phoneDigits) || []).filter((m) => m.rowKey !== row.rowKey)
+        ? (refundedRowsByPhone.get(phoneDigits) || []).filter((m) => m.rowKey !== row.rowKey)
         : [];
-    const latestOtherMarkAt = otherMarks
+    const hasOtherRefund = otherRefunds.length > 0;
+    const latestOtherMarkAt = otherRefunds
       .map((m) => m.updatedAt)
+      .filter(Boolean)
       .sort()
       .pop();
 
-    // Auto-match previous WA Baileys refund logs (e.g. sent before row-key tracking existed)
+    // 3. Auto-match previous WA Baileys refund logs
     const waSentAt = phoneDigits.length >= 9 ? latestWaByPhone.get(phoneDigits) : undefined;
-    if (waSentAt && !latestOtherMarkAt) {
+    if (waSentAt && !hasOtherRefund) {
       return {
         ...row,
         isRefunded: true,
@@ -80,7 +102,7 @@ function enrichRowsWithMarks(
     return {
       ...row,
       isRefunded: false,
-      ...(latestOtherMarkAt ? { duplicateRefundedAt: latestOtherMarkAt } : {}),
+      ...(hasOtherRefund ? { duplicateRefundedAt: latestOtherMarkAt || 'excel' } : {}),
     };
   });
 }

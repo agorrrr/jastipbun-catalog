@@ -24,11 +24,31 @@ export interface RefundSheetRow {
   refundAmount: number;
   refundAmountRaw: string;
   refundTarget: string;
+  sheetStatusRaw: string;
+  sheetStatusRefunded: boolean;
   isRefunded?: boolean;
-  refundStatusSource?: 'wa' | 'manual';
+  refundStatusSource?: 'sheet' | 'wa' | 'manual';
   refundedAt?: string;
   refundMatchType?: 'row' | 'wa_phone';
   duplicateRefundedAt?: string;
+}
+
+export function isSheetStatusRefunded(raw: string): boolean {
+  const s = cleanInvisibleText(raw || '').toLowerCase();
+  if (!s) return false;
+  if (
+    /\b(belum|blm|pending|proses|on\s*process|gagal|batal|tidak|no|false|hold|antri|menunggu)\b/.test(
+      s
+    )
+  ) {
+    return false;
+  }
+  return (
+    /^(ok|oke|ya|yes|true|1|x|✓|✔|✅)$/i.test(s) ||
+    /(sudah|sdh|udh|udah|selesai|done|refunded|lunas|terkirim|ditransfer|berhasil|sent|✓|✔|✅)/.test(
+      s
+    )
+  );
 }
 
 export function makeRefundRowKey(params: {
@@ -75,6 +95,7 @@ export function detectRefundColumns(headerRow: string[]) {
     transferProof: findCol([/bukti transfer/, /bukti dp/, /bukti/, /drive/], 3),
     totalRefund: findCol([/total refund/, /nominal/, /jumlah/, /total/], 4),
     refundTarget: findCol([/refund ke/, /bank/, /ewallet/, /norek/, /tujuan/], 5),
+    statusRefund: findCol([/status\s*refund/, /\bstatus\b/, /ket(erangan)?\s*refund/], -1),
   };
 }
 
@@ -93,6 +114,9 @@ export function parseRefundSheetCsv(csvText: string): RefundSheetRow[] {
     const transferProofUrl = cleanInvisibleText(String(r[cols.transferProof] ?? ''));
     const refundAmountRaw = cleanInvisibleText(String(r[cols.totalRefund] ?? ''));
     const refundTarget = cleanInvisibleText(String(r[cols.refundTarget] ?? ''));
+    const sheetStatusRaw =
+      cols.statusRefund >= 0 ? cleanInvisibleText(String(r[cols.statusRefund] ?? '')) : '';
+    const sheetStatusRefunded = isSheetStatusRefunded(sheetStatusRaw);
 
     if (!timestamp && !customerName && !phoneRaw && !refundAmountRaw && !refundTarget) {
       continue;
@@ -117,6 +141,8 @@ export function parseRefundSheetCsv(csvText: string): RefundSheetRow[] {
       refundAmount: parseRupiahAmount(refundAmountRaw),
       refundAmountRaw,
       refundTarget,
+      sheetStatusRaw,
+      sheetStatusRefunded,
     });
   }
 

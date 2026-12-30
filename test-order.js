@@ -322,32 +322,45 @@ assert.ok(ongkirMsg.includes('QRIS Jastipbunn'));
 assert.ok(ongkirMsg.includes('BCA • 1234567890 • a.n. Jastipbunn'));
 assert.ok(ongkirMsg.includes('Petunjuk Pembayaran'));
 
-// 10. Refund Google Sheet parser (exact headers + mixed phone + Rp. + duplicate rows)
+// 10. Refund Google Sheet parser (exact headers + mixed phone + Rp. + Status Refund)
 const refundSheet = loadTsModule('app/lib/refund-sheet.ts');
 const sampleRefundCsv =
-  'Cap waktu,Nama Lengkap,No Telpon Terdaftar,Bukti Transfer,Total Refund,"Refund ke ?\nisi format\n1. Bank - Norek - Atas nama"\n' +
-  '28/12/2026 17:37:38,Nadiah,088224894531 / DANA INI : 0895327942900,https://drive.google.com/open?id=abc,Rp. 15.000,\n' +
-  '29/12/2026 22:01:50,Farrasputri,085814263818,https://drive.google.com/open?id=xyz,Rp. 15.000,1. BCA - 6760709415 - ZHAFIRA FARRAS PUTRI\n';
+  'Cap waktu,Nama Lengkap,No Telpon Terdaftar,Bukti Transfer,Total Refund,"Refund ke ?\nisi format\n1. Bank - Norek - Atas nama",Status Refund\n' +
+  '28/12/2026 17:37:38,Nadiah,088224894531 / DANA INI : 0895327942900,https://drive.google.com/open?id=abc,Rp. 15.000,,\n' +
+  '29/12/2026 22:01:50,Farrasputri,085814263818,https://drive.google.com/open?id=xyz,Rp. 15.000,1. BCA - 6760709415 - ZHAFIRA FARRAS PUTRI,Sudah\n' +
+  '29/12/2026 22:10:00,Siti,081111111111,https://drive.google.com/open?id=def,Rp. 15.000,BCA - 123,Belum\n';
 const refRows = refundSheet.parseRefundSheetCsv(sampleRefundCsv);
-assert.strictEqual(refRows.length, 2);
-assert.strictEqual(refRows[0].customerName, 'Farrasputri'); // newest first
-assert.strictEqual(refRows[0].phoneNormalized, '6285814263818');
-assert.strictEqual(refRows[0].refundAmount, 15000);
-assert.strictEqual(refRows[0].refundTarget, '1. BCA - 6760709415 - ZHAFIRA FARRAS PUTRI');
-assert.strictEqual(refRows[1].phoneNormalized, '6288224894531'); // extracts first valid WA
+assert.strictEqual(refRows.length, 3);
+assert.strictEqual(refRows[0].customerName, 'Siti'); // newest first
+assert.strictEqual(refRows[0].sheetStatusRaw, 'Belum');
+assert.strictEqual(refRows[0].sheetStatusRefunded, false);
+assert.strictEqual(refRows[1].customerName, 'Farrasputri');
+assert.strictEqual(refRows[1].phoneNormalized, '6285814263818');
 assert.strictEqual(refRows[1].refundAmount, 15000);
-assert.strictEqual(refRows[1].refundTarget, '');
-assert.ok(refRows[0].rowKey && refRows[0].rowKey.includes('6285814263818'));
-assert.ok(refRows[0].rowKey.includes('farrasputri'));
+assert.strictEqual(refRows[1].refundTarget, '1. BCA - 6760709415 - ZHAFIRA FARRAS PUTRI');
+assert.strictEqual(refRows[1].sheetStatusRaw, 'Sudah');
+assert.strictEqual(refRows[1].sheetStatusRefunded, true);
+assert.strictEqual(refRows[2].phoneNormalized, '6288224894531'); // extracts first valid WA
+assert.strictEqual(refRows[2].refundAmount, 15000);
+assert.strictEqual(refRows[2].refundTarget, '');
+assert.strictEqual(refRows[2].sheetStatusRaw, '');
+assert.strictEqual(refRows[2].sheetStatusRefunded, false);
+assert.strictEqual(refundSheet.isSheetStatusRefunded('Sudah Refund'), true);
+assert.strictEqual(refundSheet.isSheetStatusRefunded('Done'), true);
+assert.strictEqual(refundSheet.isSheetStatusRefunded('Pending'), false);
+assert.strictEqual(refundSheet.isSheetStatusRefunded('Proses'), false);
+assert.strictEqual(refundSheet.isSheetStatusRefunded(''), false);
+assert.ok(refRows[1].rowKey && refRows[1].rowKey.includes('6285814263818'));
+assert.ok(refRows[1].rowKey.includes('farrasputri'));
 assert.strictEqual(
-  refRows[0].rowKey,
+  refRows[1].rowKey,
   refundSheet.makeRefundRowKey({
     timestamp: '29/12/2026 22:01:50',
     phoneNormalized: '6285814263818',
     customerName: 'Farrasputri',
   })
 );
-assert.notStrictEqual(refRows[0].rowKey, refRows[1].rowKey);
+assert.notStrictEqual(refRows[1].rowKey, refRows[2].rowKey);
 
 const refMsgTarget = refundSheet.formatRefundMessageWithTarget({
   customerName: 'Farrasputri',

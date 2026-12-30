@@ -27,7 +27,7 @@ function formatCountdown(sec: number): string {
 }
 
 function formatShortDateTime(iso?: string): string {
-  if (!iso) return '';
+  if (!iso || iso === 'excel') return '';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
   return d.toLocaleString('id-ID', {
@@ -36,6 +36,14 @@ function formatShortDateTime(iso?: string): string {
     hour: '2-digit',
     minute: '2-digit',
   });
+}
+
+function getRefundSourceLabel(row: RefundSheetRow): string {
+  if (row.refundStatusSource === 'sheet') {
+    return row.sheetStatusRaw ? `Excel: ${row.sheetStatusRaw}` : 'Dari Excel';
+  }
+  if (row.refundStatusSource === 'wa') return 'Via WA';
+  return 'Manual';
 }
 
 export default function RefundSender() {
@@ -341,6 +349,15 @@ export default function RefundSender() {
   }
 
   async function handleToggleRefundRow(row: RefundSheetRow, nextRefunded: boolean) {
+    if (!nextRefunded && row.sheetStatusRefunded) {
+      setStatusBanner({
+        type: 'err',
+        text: `Status "${row.customerName}" berasal dari kolom Status Refund di Excel ("${
+          row.sheetStatusRaw || 'Sudah'
+        }"). Ubah langsung di spreadsheet jika ingin membatalkan.`,
+      });
+      return;
+    }
     await saveRefundMark({
       rowKey: row.rowKey,
       refunded: nextRefunded,
@@ -538,7 +555,7 @@ export default function RefundSender() {
               )}
             </h3>
             <p className="text-[11px] text-espresso-700/70">
-              Otomatis terceklis saat bukti dikirim via WA. Klik ceklis untuk tandai manual atau klik <strong>Pilih</strong> untuk mengisi form.
+              Status otomatis dibaca dari kolom <strong>Status Refund</strong> di Excel (mis. <em>Sudah</em>). Bisa juga terceklis otomatis saat kirim WA atau ditandai manual.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -619,11 +636,16 @@ export default function RefundSender() {
                           <input
                             type="checkbox"
                             checked={Boolean(row.isRefunded)}
-                            disabled={isSavingMark}
+                            disabled={isSavingMark || Boolean(row.sheetStatusRefunded)}
+                            title={
+                              row.sheetStatusRefunded
+                                ? `Diambil dari kolom Status Refund Excel: ${row.sheetStatusRaw || 'Sudah'}`
+                                : 'Klik untuk tandai / batalkan status refund'
+                            }
                             onChange={(e) =>
                               void handleToggleRefundRow(row, e.target.checked)
                             }
-                            className="mt-0.5 h-4 w-4 accent-emerald-600 rounded cursor-pointer disabled:opacity-50"
+                            className="mt-0.5 h-4 w-4 accent-emerald-600 rounded cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                           />
                           <div className="leading-tight">
                             {row.isRefunded ? (
@@ -632,7 +654,7 @@ export default function RefundSender() {
                                   Sudah Refund
                                 </span>
                                 <span className="block text-[9px] text-emerald-700/80 mt-0.5">
-                                  {row.refundStatusSource === 'wa' ? 'Via WA' : 'Manual'}
+                                  {getRefundSourceLabel(row)}
                                   {refundedTime ? ` • ${refundedTime}` : ''}
                                 </span>
                               </>
@@ -641,12 +663,14 @@ export default function RefundSender() {
                                 <span className="inline-block px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
                                   No WA sdh refund
                                 </span>
-                                {dupTime && (
-                                  <span className="block text-[9px] text-amber-700/80 mt-0.5">
-                                    Kiriman lain • {dupTime}
-                                  </span>
-                                )}
+                                <span className="block text-[9px] text-amber-700/80 mt-0.5">
+                                  {dupTime ? `Kiriman lain • ${dupTime}` : 'Ada baris lain (Excel)'}
+                                </span>
                               </>
+                            ) : row.sheetStatusRaw ? (
+                              <span className="inline-block px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                                {row.sheetStatusRaw}
+                              </span>
                             ) : (
                               <span className="inline-block px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-cream-100 text-espresso-700/70">
                                 Belum
@@ -766,7 +790,9 @@ export default function RefundSender() {
                   <p className="text-[11px] text-emerald-800/90">
                     Status:{' '}
                     <strong>
-                      {selectedRow.refundStatusSource === 'wa'
+                      {selectedRow.refundStatusSource === 'sheet'
+                        ? `Kolom Excel "${selectedRow.sheetStatusRaw || 'Sudah'}"`
+                        : selectedRow.refundStatusSource === 'wa'
                         ? 'Bukti terkirim via WA'
                         : 'Ditandai manual'}
                     </strong>
@@ -776,14 +802,25 @@ export default function RefundSender() {
                     . Hati-hati agar tidak terjadi double refund.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  disabled={Boolean(savingMarkKeys[selectedRow.rowKey])}
-                  onClick={() => void handleToggleRefundRow(selectedRow, false)}
-                  className="px-3 py-1.5 bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded-lg text-[11px] font-bold shrink-0 transition disabled:opacity-50"
-                >
-                  Batalkan Tanda
-                </button>
+                {selectedRow.refundStatusSource === 'sheet' ? (
+                  <a
+                    href={sheetUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-3 py-1.5 bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded-lg text-[11px] font-bold shrink-0 transition"
+                  >
+                    Ubah di Excel →
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={Boolean(savingMarkKeys[selectedRow.rowKey])}
+                    onClick={() => void handleToggleRefundRow(selectedRow, false)}
+                    className="px-3 py-1.5 bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded-lg text-[11px] font-bold shrink-0 transition disabled:opacity-50"
+                  >
+                    Batalkan Tanda
+                  </button>
+                )}
               </div>
             )}
 
@@ -795,7 +832,11 @@ export default function RefundSender() {
                   </p>
                   <p className="text-[11px] text-amber-800/90">
                     Ada kiriman lain dengan nomor WA yang sama yang sudah ditandai{' '}
-                    <strong>Sudah Refund</strong> ({formatShortDateTime(selectedRow.duplicateRefundedAt)}).
+                    <strong>Sudah Refund</strong>
+                    {formatShortDateTime(selectedRow.duplicateRefundedAt)
+                      ? ` (${formatShortDateTime(selectedRow.duplicateRefundedAt)})`
+                      : ' (di Excel / tanda admin)'}
+                    .
                   </p>
                 </div>
                 <button
@@ -1061,16 +1102,18 @@ export default function RefundSender() {
                 }`}
               >
                 {selectedRow?.isRefunded
-                  ? `Peringatan: ${selectedRow.customerName} sudah ditandai Sudah Refund (${
-                      selectedRow.refundStatusSource === 'wa' ? 'via WA' : 'Manual'
-                    }${
+                  ? `Peringatan: ${selectedRow.customerName} sudah ditandai Sudah Refund (${getRefundSourceLabel(
+                      selectedRow
+                    )}${
                       selectedRow.refundedAt
                         ? ` • ${formatShortDateTime(selectedRow.refundedAt)}`
                         : ''
                     }). Pastikan tidak double refund.`
-                  : `Peringatan: Nomor WA ini sudah pernah ditandai Sudah Refund pada kiriman lain (${formatShortDateTime(
-                      selectedRow?.duplicateRefundedAt
-                    )}).`}
+                  : `Peringatan: Nomor WA ini sudah pernah ditandai Sudah Refund pada kiriman lain${
+                      formatShortDateTime(selectedRow?.duplicateRefundedAt)
+                        ? ` (${formatShortDateTime(selectedRow?.duplicateRefundedAt)})`
+                        : ' (di Excel / tanda admin)'
+                    }.`}
               </div>
             )}
 
