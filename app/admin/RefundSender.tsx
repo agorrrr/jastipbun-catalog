@@ -137,9 +137,15 @@ export default function RefundSender() {
       setNextRefreshSec((prev) => (prev <= 1 ? Math.floor(REFUND_REFRESH_INTERVAL_MS / 1000) : prev - 1));
     }, 1000);
 
+    const onExternalRefresh = () => {
+      void loadRefundSheet();
+    };
+    window.addEventListener('jastipbunn:refund-refresh', onExternalRefresh);
+
     return () => {
       clearInterval(syncTimer);
       clearInterval(tickTimer);
+      window.removeEventListener('jastipbunn:refund-refresh', onExternalRefresh);
     };
   }, [loadRefundSheet, loadWaStatus]);
 

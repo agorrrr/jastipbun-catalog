@@ -21,6 +21,7 @@ export interface WaLogEntry {
   amount?: number;
   note?: string;
   messagePreview?: string;
+  hasImage?: boolean;
   error?: string;
   createdAt: string;
 }
@@ -152,8 +153,9 @@ export async function appendWaLogs(
       ...(typeof e.amount === 'number' && e.amount > 0 ? { amount: Math.round(e.amount) } : {}),
       ...(e.note ? { note: String(e.note).slice(0, 200) } : {}),
       ...(e.messagePreview
-        ? { messagePreview: String(e.messagePreview).slice(0, 400) }
+        ? { messagePreview: String(e.messagePreview).slice(0, 2000) }
         : {}),
+      ...(e.hasImage ? { hasImage: true } : {}),
       ...(e.error ? { error: String(e.error).slice(0, 300) } : {}),
       createdAt: now,
     }));

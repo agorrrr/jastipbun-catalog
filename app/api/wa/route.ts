@@ -201,6 +201,7 @@ export async function POST(req: Request) {
             amount: amountVal > 0 ? amountVal : undefined,
             note: noteVal || undefined,
             messagePreview: text,
+            hasImage: Boolean(imageBuffer),
           },
         ]);
         return NextResponse.json({ success: true, phone: sent.phone });
@@ -215,6 +216,7 @@ export async function POST(req: Request) {
             amount: amountVal > 0 ? amountVal : undefined,
             note: noteVal || undefined,
             messagePreview: text,
+            hasImage: Boolean(imageBuffer),
             error: msg,
           },
         ]);
@@ -345,6 +347,7 @@ export async function POST(req: Request) {
               amount: it.amount,
               note: it.note,
               messagePreview: it.text,
+              hasImage: Boolean(it.imageBuffer),
               error: errMsg,
             })),
           ]);
@@ -382,6 +385,7 @@ export async function POST(req: Request) {
               amount: src?.amount,
               note: src?.note,
               messagePreview: src?.text,
+              hasImage: Boolean(src?.imageBuffer),
               error: r.error,
             };
           }),

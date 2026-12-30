@@ -58,6 +58,11 @@ export default function WaLogsPanel({
   const [typeFilter, setTypeFilter] = useState<'all' | WaLogType>(defaultType);
   const [searchQuery, setSearchQuery] = useState('');
   const [busyClear, setBusyClear] = useState(false);
+  const [resendingId, setResendingId] = useState('');
+  const [actionBanner, setActionBanner] = useState<{
+    type: 'ok' | 'err';
+    text: string;
+  } | null>(null);
 
   const loadLogs = useCallback(async () => {
     setLoading(true);
@@ -99,6 +104,74 @@ export default function WaLogsPanel({
     }
   }
 
+  async function handleResend(entry: WaLogEntry) {
+    const waNum = normalizePhone(entry.phone || '');
+    if (!waNum) {
+      setActionBanner({
+        type: 'err',
+        text: `Nomor WA untuk ${entry.customerName} tidak valid.`,
+      });
+      return;
+    }
+    if (!entry.messagePreview?.trim()) {
+      setActionBanner({
+        type: 'err',
+        text: `Teks pesan untuk ${entry.customerName} tidak tersimpan. Kirim ulang dari form utama atau pakai wa.me.`,
+      });
+      return;
+    }
+    if (entry.hasImage) {
+      const ok = confirm(
+        `Log ${entry.customerName} sebelumnya menyertakan gambar (bukti refund/nota).\n\n` +
+          `Tombol Kirim Ulang cepat ini hanya mengirim ulang teks pesan. Jika ingin melampirkan foto lagi, pilih ulang dari tabel di atas.\n\nTetap kirim ulang teks sekarang?`
+      );
+      if (!ok) return;
+    }
+
+    setResendingId(entry.id);
+    setActionBanner(null);
+    try {
+      const res = await fetch('/api/wa', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'send_custom',
+          payload: {
+            logType: entry.type,
+            customerName: entry.customerName,
+            phone: waNum,
+            amount: entry.amount,
+            note: entry.note,
+            text: entry.messagePreview,
+          },
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setActionBanner({
+          type: 'err',
+          text: `Gagal kirim ulang ke ${entry.customerName}: ${data.error || 'Pastikan WhatsApp sudah terhubung.'}`,
+        });
+      } else {
+        setActionBanner({
+          type: 'ok',
+          text: `Berhasil kirim ulang pesan ke ${entry.customerName} (${waNum}).`,
+        });
+        if (entry.type === 'refund' && typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('jastipbunn:refund-refresh'));
+        }
+      }
+      await loadLogs();
+    } catch (err) {
+      setActionBanner({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Gagal terhubung ke server saat kirim ulang.',
+      });
+    } finally {
+      setResendingId('');
+    }
+  }
+
   const scopedByType = useMemo(() => {
     if (typeFilter === 'all') return logs;
     return logs.filter((l) => l.type === typeFilter);
@@ -136,7 +209,7 @@ export default function WaLogsPanel({
             {title}
           </h3>
           <p className="text-[11px] text-espresso-700/70">
-            Total: <strong>{counts.total}</strong> • Berhasil:{' '}
+            Tersimpan permanen di Supabase Cloud (tidak hilang saat deploy). Total: <strong>{counts.total}</strong> • Berhasil:{' '}
             <strong className="text-emerald-700">{counts.sent}</strong> • Gagal:{' '}
             <strong className="text-red-600">{counts.failed}</strong>
           </p>
@@ -162,6 +235,19 @@ export default function WaLogsPanel({
           )}
         </div>
       </div>
+
+      {/* Action banner for resend feedback */}
+      {actionBanner && (
+        <div
+          className={`rounded-lg border px-3 py-2 text-xs font-semibold ${
+            actionBanner.type === 'ok'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              : 'bg-red-50 border-red-200 text-red-700'
+          }`}
+        >
+          {actionBanner.text}
+        </div>
+      )}
 
       {/* Filters */}
       <div className="flex flex-col md:flex-row md:items-center gap-2.5">
@@ -285,7 +371,17 @@ export default function WaLogsPanel({
                       )}
                     </td>
                     <td className="p-2.5 text-right whitespace-nowrap">
-                      <div className="inline-flex gap-1.5">
+                      <div className="inline-flex flex-wrap justify-end gap-1.5">
+                        {entry.status === 'failed' && waNum && (
+                          <button
+                            type="button"
+                            disabled={resendingId === entry.id}
+                            onClick={() => void handleResend(entry)}
+                            className="px-2.5 py-1 bg-rosebrand-500 hover:bg-rosebrand-600 disabled:opacity-50 text-white rounded text-[11px] font-bold transition"
+                          >
+                            {resendingId === entry.id ? 'Mengirim...' : 'Resend'}
+                          </button>
+                        )}
                         {entry.messagePreview && (
                           <button
                             type="button"
