@@ -67,7 +67,13 @@ export async function GET() {
 
   if (isServerlessRuntime()) {
     const isCf = isCloudflareRuntime();
-    const cloudMeta = isCf ? null : await getCloudWaMeta().catch(() => null);
+    let cloudError: string | undefined;
+    const cloudMeta = isCf
+      ? null
+      : await getCloudWaMeta().catch((err: unknown) => {
+          cloudError = err instanceof Error ? err.message : 'Gagal baca status sesi cloud';
+          return null;
+        });
     return NextResponse.json(
       {
         status: cloudMeta ? 'open' : 'close',
@@ -78,6 +84,7 @@ export async function GET() {
         hasGateway: false,
         isVercel: true,
         isCloudflare: isCf,
+        ...(cloudError ? { error: cloudError } : {}),
       },
       { headers: { 'Cache-Control': 'no-store, max-age=0' } }
     );

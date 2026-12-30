@@ -4,6 +4,11 @@ import path from 'node:path';
 import { list, put } from '@vercel/blob';
 import { getGistConfig, readGistFile, writeGistFile } from './cloud-gist.mjs';
 import { isSqliteMode, getSqliteDb } from './sqlite-db';
+import {
+  hasSupabaseStateConfig,
+  readSupabaseStateFile,
+  writeSupabaseStateFile,
+} from './supabase-state';
 
 export interface RefundMark {
   rowKey: string;
@@ -61,6 +66,12 @@ export async function readRefundMarks(): Promise<Record<string, RefundMark>> {
       return normalizeMarks(JSON.parse(String(row.value)));
     }
 
+    if (hasSupabaseStateConfig()) {
+      const raw = await readSupabaseStateFile(REFUND_MARKS_GIST_FILE);
+      if (!raw) return {};
+      return normalizeMarks(JSON.parse(raw));
+    }
+
     if (getGistConfig().enabled) {
       const raw = await readGistFile(REFUND_MARKS_GIST_FILE);
       if (!raw) return {};
@@ -95,6 +106,11 @@ async function writeRefundMarks(marks: Record<string, RefundMark>): Promise<void
        VALUES (?, ?, datetime('now'))
        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')`
     ).run(REFUND_MARKS_KV_KEY, serialized);
+    return;
+  }
+
+  if (hasSupabaseStateConfig()) {
+    await writeSupabaseStateFile(REFUND_MARKS_GIST_FILE, serialized, 'application/json');
     return;
   }
 

@@ -92,14 +92,27 @@ export default function WaConnectBox({
       }
     });
 
-    es.addEventListener('paired', () => {
+    es.addEventListener('paired', (ev) => {
+      try {
+        const d = JSON.parse((ev as MessageEvent).data || '{}');
+        setInfo((prev) => ({
+          ...prev,
+          status: 'open',
+          user: d.user || prev.user,
+          cloudCached: true,
+          cloudUpdatedAt: d.updatedAt || new Date().toISOString(),
+        }));
+      } catch {
+        // ignore
+      }
       setPairMessage('WhatsApp berhasil terhubung & disimpan ke cloud!');
       setQrDataUrl('');
       stopPairingStream();
+      onStatusChange?.(true);
       void fetchStatus();
       setTimeout(() => {
         setQrOpen(false);
-      }, 1600);
+      }, 1500);
     });
 
     es.addEventListener('error', (ev) => {
@@ -154,7 +167,7 @@ export default function WaConnectBox({
           </div>
           <p className="text-[11px] text-espresso-700/70">
             {info.status === 'open'
-              ? `Akun ${info.user?.name || 'Admin'} (${waNumber || 'aktif'}) siap mengirim rincian stok & tagihan via Baileys, atau gunakan WA Web (wa.me).`
+              ? `Akun ${info.user?.name || 'Admin'} (${waNumber || 'aktif'}) siap mengirim rincian stok, nota ongkir & bukti refund via Baileys${info.cloudCached ? ' (tersimpan aman di Cloud)' : ''}.`
               : info.isCloudflare && !info.hasGateway
               ? 'Di Cloudflare Workers, scan QR langsung tidak didukung (runtime serverless). Jalankan `npm run wa-server` di PC/VPS/Railway lalu isi URL Gateway di tab Orderan, atau pakai tombol WA Web (wa.me).'
               : 'Klik Scan QR untuk menautkan WhatsApp admin langsung dari browser agar bisa kirim info barang tersedia/kosong otomatis.'}

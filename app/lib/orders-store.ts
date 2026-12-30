@@ -6,6 +6,11 @@ import { list, put } from '@vercel/blob';
 import { getGistConfig, readGistFile, writeGistFile } from './cloud-gist.mjs';
 import { isSqliteMode, readOrdersFromSqlite, writeOrdersToSqlite } from './sqlite-db';
 import { isServerlessRuntime } from './runtime';
+import {
+  hasSupabaseStateConfig,
+  readSupabaseStateFile,
+  writeSupabaseStateFile,
+} from './supabase-state';
 import type { OrderRecord, OrderSettings, OrdersDb } from './types';
 import {
   DEFAULT_FLAT_FEE,
@@ -99,6 +104,12 @@ export async function readOrdersDb(): Promise<OrdersDb> {
     return normalizeDb(JSON.parse(raw) as Partial<OrdersDb>);
   }
 
+  if (hasSupabaseStateConfig()) {
+    const raw = await readSupabaseStateFile(ORDERS_GIST_FILE);
+    if (!raw) return normalizeDb();
+    return normalizeDb(JSON.parse(raw) as Partial<OrdersDb>);
+  }
+
   if (useGistStorage()) {
     const raw = await readGistFile(ORDERS_GIST_FILE);
     if (!raw) return normalizeDb();
@@ -130,6 +141,11 @@ export async function readOrdersDb(): Promise<OrdersDb> {
 async function writeOrdersDb(db: OrdersDb): Promise<void> {
   if (isSqliteMode()) {
     writeOrdersToSqlite(JSON.stringify(db));
+    return;
+  }
+
+  if (hasSupabaseStateConfig()) {
+    await writeSupabaseStateFile(ORDERS_GIST_FILE, JSON.stringify(db), 'application/json');
     return;
   }
 

@@ -4,6 +4,12 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { del, list, put } from '@vercel/blob';
 import { getGistConfig, readGistFile, writeGistFile } from './cloud-gist.mjs';
+import {
+  deleteSupabaseStateFile,
+  hasSupabaseStateConfig,
+  readSupabaseStateFile,
+  writeSupabaseStateFile,
+} from './supabase-state';
 
 const WA_SESSION_GIST_FILE = 'wa-session.enc';
 const WA_SESSION_BLOB_NAME = 'data/wa-session.enc';
@@ -39,7 +45,9 @@ function getSecretSeed(): string {
   return (
     readEnvOrLocal('WA_AUTH_SECRET') ||
     readEnvOrLocal('STORAGE_GITHUB_TOKEN') ||
-    readEnvOrLocal('BLOB_READ_WRITE_TOKEN')
+    readEnvOrLocal('BLOB_READ_WRITE_TOKEN') ||
+    readEnvOrLocal('SUPABASE_SECRET_KEY') ||
+    readEnvOrLocal('SUPABASE_SERVICE_ROLE_KEY')
   );
 }
 
@@ -111,6 +119,11 @@ export async function uploadWaAuthDirToCloud(
   const updatedAt = new Date().toISOString();
   const cipherJson = encryptPayload({ v: 2, updatedAt, user, files }, secret);
 
+  if (hasSupabaseStateConfig()) {
+    await writeSupabaseStateFile(WA_SESSION_GIST_FILE, cipherJson, 'application/json');
+    return { fileCount: Object.keys(files).length, updatedAt };
+  }
+
   if (getGistConfig().enabled) {
     await writeGistFile(WA_SESSION_GIST_FILE, cipherJson);
     return { fileCount: Object.keys(files).length, updatedAt };
@@ -134,6 +147,12 @@ export async function uploadWaAuthDirToCloud(
 async function fetchCloudBundle(): Promise<CloudWaBundle | null> {
   const secret = getSecretSeed();
   if (!secret) return null;
+
+  if (hasSupabaseStateConfig()) {
+    const rawText = await readSupabaseStateFile(WA_SESSION_GIST_FILE);
+    if (!rawText) return null;
+    return decryptPayload(rawText, secret);
+  }
 
   if (getGistConfig().enabled) {
     const rawText = await readGistFile(WA_SESSION_GIST_FILE);
@@ -190,6 +209,10 @@ export async function downloadCloudWaAuthToDir(targetDir: string): Promise<{
 }
 
 export async function clearCloudWaAuth(): Promise<void> {
+  if (hasSupabaseStateConfig()) {
+    await deleteSupabaseStateFile(WA_SESSION_GIST_FILE);
+    return;
+  }
   if (getGistConfig().enabled) {
     await writeGistFile(WA_SESSION_GIST_FILE, null);
     return;

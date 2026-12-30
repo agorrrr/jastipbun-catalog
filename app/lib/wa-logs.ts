@@ -4,6 +4,11 @@ import path from 'node:path';
 import { list, put } from '@vercel/blob';
 import { getGistConfig, readGistFile, writeGistFile } from './cloud-gist.mjs';
 import { isSqliteMode, getSqliteDb } from './sqlite-db';
+import {
+  hasSupabaseStateConfig,
+  readSupabaseStateFile,
+  writeSupabaseStateFile,
+} from './supabase-state';
 
 export type WaLogType = 'ongkir' | 'refund' | 'invoice' | 'booking' | 'other';
 
@@ -50,6 +55,12 @@ export async function readWaLogs(): Promise<WaLogEntry[]> {
       return normalizeLogs(JSON.parse(String(row.value)));
     }
 
+    if (hasSupabaseStateConfig()) {
+      const raw = await readSupabaseStateFile(WA_LOGS_GIST_FILE);
+      if (!raw) return [];
+      return normalizeLogs(JSON.parse(raw));
+    }
+
     if (getGistConfig().enabled) {
       const raw = await readGistFile(WA_LOGS_GIST_FILE);
       if (!raw) return [];
@@ -85,6 +96,11 @@ async function writeWaLogs(logs: WaLogEntry[]): Promise<void> {
        VALUES (?, ?, datetime('now'))
        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')`
     ).run(WA_LOGS_KV_KEY, serialized);
+    return;
+  }
+
+  if (hasSupabaseStateConfig()) {
+    await writeSupabaseStateFile(WA_LOGS_GIST_FILE, serialized, 'application/json');
     return;
   }
 
