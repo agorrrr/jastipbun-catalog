@@ -141,17 +141,27 @@ export async function GET(req: Request) {
           attemptCount += 1;
 
           const { state, saveCreds } = await useMultiFileAuthState(tmpDir);
+          let pendingCredsSave: Promise<void> = Promise.resolve();
+          const queueSaveCreds = () => {
+            pendingCredsSave = pendingCredsSave
+              .then(() => saveCreds())
+              .catch((err) => {
+                console.error('saveCreds error:', err);
+              });
+          };
+
           const sock = makeWASocket({
             ...(version ? { version } : {}),
             auth: state,
             logger: pino({ level: 'silent' }) as never,
-            browser: Browsers.windows('Chrome'),
+            browser: Browsers.macOS('Desktop'),
             syncFullHistory: false,
             markOnlineOnConnect: false,
+            connectTimeoutMs: 45000,
           });
           activeSock = sock;
 
-          sock.ev.on('creds.update', saveCreds);
+          sock.ev.on('creds.update', queueSaveCreds);
 
           sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
             if (closed || activeSock !== sock) return;
@@ -171,8 +181,10 @@ export async function GET(req: Request) {
                 message: 'QR terbaca! Menyimpan sesi WhatsApp ke cloud...',
               });
 
-              // Wait briefly for initial prekeys/creds sync
+              // Flush pending creds & wait briefly for initial prekeys/creds sync
+              await pendingCredsSave;
               await new Promise((r) => setTimeout(r, 2200));
+              await pendingCredsSave;
               if (closed) return;
 
               const user = {
@@ -231,11 +243,12 @@ export async function GET(req: Request) {
                   phase: 'reconnecting',
                   message: 'QR berhasil di-scan! Menyambungkan perangkat...',
                 });
+                await pendingCredsSave;
                 await sock.end(undefined).catch(() => {});
                 if (activeSock === sock) activeSock = null;
                 setTimeout(() => {
                   void openSocket();
-                }, 400);
+                }, 350);
                 return;
               }
 
