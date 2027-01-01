@@ -18,6 +18,7 @@ import { formatRupiah, normalizePhone } from '../lib/orders-parser';
 import type { OrderRecord } from '../lib/types';
 import WaConnectBox from './WaConnectBox';
 import WaLogsPanel from './WaLogsPanel';
+import OngkirSheetPanel from './OngkirSheetPanel';
 
 interface CustomerPick {
   key: string;
@@ -41,6 +42,7 @@ export default function OngkirSender() {
   const qrisFileRef = useRef<HTMLInputElement>(null);
 
   // Input controls
+  const [sourceMode, setSourceMode] = useState<'sheet' | 'manual_excel'>('sheet');
   const [inputMode, setInputMode] = useState<'excel' | 'manual'>('excel');
   const [pasteText, setPasteText] = useState('');
   const excelFileRef = useRef<HTMLInputElement>(null);
@@ -769,6 +771,42 @@ export default function OngkirSender() {
         </div>
       )}
 
+      {/* Source Switcher: Google Sheet Realtime (1 Menit) vs Import Excel / Manual */}
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => setSourceMode('sheet')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition ${
+            sourceMode === 'sheet'
+              ? 'bg-rosebrand-500 text-white shadow-xs'
+              : 'bg-white border border-cream-300 text-espresso-800 hover:bg-cream-100'
+          }`}
+        >
+          Sync Google Sheet (Otomatis 1 Menit)
+        </button>
+        <button
+          type="button"
+          onClick={() => setSourceMode('manual_excel')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition ${
+            sourceMode === 'manual_excel'
+              ? 'bg-rosebrand-500 text-white shadow-xs'
+              : 'bg-white border border-cream-300 text-espresso-800 hover:bg-cream-100'
+          }`}
+        >
+          Import Excel / Manual
+        </button>
+      </div>
+
+      {sourceMode === 'sheet' ? (
+        <OngkirSheetPanel
+          qrisDataUrl={qrisDataUrl}
+          bankAccounts={bankAccounts}
+          instructions={instructions}
+          footerNote={footerNote}
+          onLogsUpdated={() => setLogsRefreshKey((k) => k + 1)}
+        />
+      ) : (
+        <>
       {/* Input Section: Excel Batch / Manual */}
       <div className="bg-white rounded-xl border border-cream-200 p-5 shadow-xs space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-cream-200 pb-3">
@@ -1187,6 +1225,8 @@ export default function OngkirSender() {
           </div>
         )}
       </div>
+        </>
+      )}
 
       {/* Persistent Delivery History Log */}
       <WaLogsPanel

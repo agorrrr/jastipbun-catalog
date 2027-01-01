@@ -371,4 +371,34 @@ assert.ok(refMsgTarget.includes('Halo Kak *Farrasputri*'));
 assert.ok(refMsgTarget.includes('Nominal Refund : *Rp 15.000*'));
 assert.ok(refMsgTarget.includes('Refund ke : *1. BCA - 6760709415 - ZHAFIRA FARRAS PUTRI*'));
 
+// 11. Ongkir Google Sheet parser & neat WA message (all 7 columns + reminder)
+const ongkirSheet = loadTsModule('app/lib/ongkir-sheet.ts');
+const sampleOngkirCsv =
+  'Tanggal,Pengirim,Kontak,Penerima,Layanan,Kode Resi,Transaksi\n' +
+  '2/12/2026,Jastipbun,87739903209,Novianti RD,LP - Jago / Big,11LP1796216943185,Rp16.000\n' +
+  '30/12/2026,Jastipbun,85771530652,Wafa,LP - Reg,11LP1798640815024,Rp9.000\n' +
+  '30/12/2026,Jastipbun,85771530652,Wafa,LP - Reg,11LP1798640815024,Rp9.000\n';
+const ongRows = ongkirSheet.parseOngkirSheetCsv(sampleOngkirCsv);
+assert.strictEqual(ongRows.length, 2); // deduped by Kode Resi
+assert.strictEqual(ongRows[0].penerima, 'Wafa'); // newest first
+assert.strictEqual(ongRows[0].phoneNormalized, '6285771530652');
+assert.strictEqual(ongRows[0].kontakDisplay, '085771530652');
+assert.strictEqual(ongRows[0].transaksi, 9000);
+assert.strictEqual(ongRows[1].phoneNormalized, '6287739903209');
+assert.strictEqual(ongRows[1].kodeResi, '11LP1796216943185');
+
+const ongSheetMsg = ongkirSheet.formatOngkirSheetWaMessage({
+  row: ongRows[0],
+  bankAccounts: [{ bank: 'Mandiri', number: '1210007259298', holder: 'Nopiyani Rahayu' }],
+  hasQris: true,
+});
+assert.ok(ongSheetMsg.includes('30/12/2026'));
+assert.ok(ongSheetMsg.includes('Jastipbun'));
+assert.ok(ongSheetMsg.includes('Wafa'));
+assert.ok(ongSheetMsg.includes('085771530652'));
+assert.ok(ongSheetMsg.includes('LP - Reg'));
+assert.ok(ongSheetMsg.includes('11LP1798640815024'));
+assert.ok(ongSheetMsg.includes('Rp 9.000'));
+assert.ok(ongSheetMsg.includes('jangan lupa kirim bukti transfer ke nomor ini'));
+
 console.log('ALL ORDERS & MARKETPLACE CHECKS PASSED');
