@@ -55,6 +55,7 @@ export default function OngkirSheetPanel({
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
 
   // Sending state
+  const [imageMode, setImageMode] = useState<'qris_full' | 'nota'>('qris_full');
   const [sendingKey, setSendingKey] = useState('');
   const [batchSending, setBatchSending] = useState(false);
   const [batchProgress, setBatchProgress] = useState('');
@@ -224,6 +225,9 @@ export default function OngkirSheetPanel({
   }
 
   async function renderNotaForRow(row: OngkirSheetRow): Promise<string> {
+    if (imageMode === 'qris_full' && qrisDataUrl.startsWith('data:image/')) {
+      return qrisDataUrl;
+    }
     return await renderOngkirNotaDataUrl({
       customerName: row.penerima,
       phone: row.phoneNormalized || row.kontakDisplay,
@@ -532,6 +536,33 @@ export default function OngkirSheetPanel({
           {banner.text}
         </div>
       )}
+
+      {/* Image Mode Toggle */}
+      <div className="flex flex-wrap items-center gap-2 bg-cream-50/70 border border-cream-200 rounded-xl px-3 py-2 text-xs">
+        <span className="font-bold text-espresso-800">Gambar yang dikirim:</span>
+        <button
+          type="button"
+          onClick={() => setImageMode('qris_full')}
+          className={`px-3 py-1 rounded-lg font-bold transition ${
+            imageMode === 'qris_full'
+              ? 'bg-emerald-600 text-white'
+              : 'bg-white border border-cream-300 text-espresso-800 hover:bg-cream-100'
+          }`}
+        >
+          Full QRIS Asli (Besar, Tanpa Border)
+        </button>
+        <button
+          type="button"
+          onClick={() => setImageMode('nota')}
+          className={`px-3 py-1 rounded-lg font-bold transition ${
+            imageMode === 'nota'
+              ? 'bg-espresso-800 text-white'
+              : 'bg-white border border-cream-300 text-espresso-800 hover:bg-cream-100'
+          }`}
+        >
+          Nota + QRIS Lebar Penuh
+        </button>
+      </div>
 
       {/* Filter + Batch Send Action Bar */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">

@@ -354,16 +354,37 @@ export async function POST(req: Request) {
           return NextResponse.json({ error: errMsg }, { status: 400 });
         }
 
-        const cloudResults = await sendInvoicesViaCloudAuth(
-          prepared.map((it) => ({
-            orderId: it.id,
-            customerName: it.customerName,
-            phone: it.phone,
-            text: it.text,
-            imageBuffer: it.imageBuffer,
-            imageMime: it.imageMime,
-          }))
-        );
+        let cloudResults;
+        try {
+          cloudResults = await sendInvoicesViaCloudAuth(
+            prepared.map((it) => ({
+              orderId: it.id,
+              customerName: it.customerName,
+              phone: it.phone,
+              text: it.text,
+              imageBuffer: it.imageBuffer,
+              imageMime: it.imageMime,
+            }))
+          );
+        } catch (err: unknown) {
+          const errMsg =
+            err instanceof Error ? err.message : 'Gagal menyambungkan WhatsApp ke cloud';
+          await appendWaLogs([
+            ...preLogEntries,
+            ...prepared.map((it) => ({
+              type: batchLogType,
+              customerName: it.customerName,
+              phone: it.phone,
+              status: 'failed' as const,
+              amount: it.amount,
+              note: it.note,
+              messagePreview: it.text,
+              hasImage: Boolean(it.imageBuffer),
+              error: errMsg,
+            })),
+          ]);
+          return NextResponse.json({ error: errMsg }, { status: 400 });
+        }
 
         const mapped = cloudResults.map((r) => ({
           id: r.orderId,

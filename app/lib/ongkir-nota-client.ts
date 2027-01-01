@@ -85,12 +85,12 @@ export async function renderOngkirNotaDataUrl(
     params.qrisSrc ? loadImg(params.qrisSrc) : Promise.resolve(null),
   ]);
 
-  const W = 720;
-  const PAD = 28;
+  const W = 860;
+  const PAD = 16;
   const CARD_X = PAD;
   const CARD_W = W - PAD * 2;
-  const INNER_X = CARD_X + 28;
-  const INNER_W = CARD_W - 56;
+  const INNER_X = CARD_X + 20;
+  const INNER_W = CARD_W - 40;
 
   // Measure text heights with a scratch canvas first
   const mCanvas = document.createElement('canvas');
@@ -98,9 +98,9 @@ export async function renderOngkirNotaDataUrl(
   mCanvas.height = 100;
   const mCtx = mCanvas.getContext('2d')!;
 
-  mCtx.font = '500 14px system-ui, -apple-system, "Segoe UI", sans-serif';
+  mCtx.font = '500 15px system-ui, -apple-system, "Segoe UI", sans-serif';
   const noteLines = params.note?.trim()
-    ? wrapLines(mCtx, params.note.trim(), INNER_W - 28)
+    ? wrapLines(mCtx, params.note.trim(), INNER_W - 24)
     : [];
 
   const banks = (params.bankAccounts || []).filter(
@@ -114,242 +114,144 @@ export async function renderOngkirNotaDataUrl(
 
   mCtx.font = '500 14px system-ui, -apple-system, "Segoe UI", sans-serif';
   const instrLines = params.paymentInstructions?.trim()
-    ? wrapLines(mCtx, params.paymentInstructions.trim(), INNER_W - 32)
+    ? wrapLines(mCtx, params.paymentInstructions.trim(), INNER_W - 28)
     : [];
 
-  const qrisDrawH = qrisImg ? 320 : 120;
-  const noteBoxH = noteLines.length > 0 ? 22 + noteLines.length * 20 : 0;
-  const bankBoxH = bankLines.length > 0 ? 36 + bankLines.length * 22 : 0;
-  const instrBoxH = instrLines.length > 0 ? 44 + instrLines.length * 21 : 0;
+  // Full-width edge-to-edge QRIS preserving original aspect ratio (no tiny clamp, no border!)
+  let qrisDw = W;
+  let qrisDh = 160;
+  if (qrisImg && qrisImg.width > 0 && qrisImg.height > 0) {
+    const scale = W / qrisImg.width;
+    qrisDw = W;
+    qrisDh = Math.min(1250, Math.round(qrisImg.height * scale));
+    if (qrisImg.height * scale > 1250) {
+      const capScale = 1250 / qrisImg.height;
+      qrisDw = Math.round(qrisImg.width * capScale);
+      qrisDh = 1250;
+    }
+  }
 
-  // Total dynamic height
-  const H =
-    PAD + // top outer
-    28 + // card top pad
-    76 + // header
-    18 + // gap
-    88 + noteBoxH + // customer card
-    18 + // gap
-    108 + // total ongkir banner
-    18 + // gap
-    52 + qrisDrawH + 16 + // qris box
-    (bankBoxH > 0 ? 14 + bankBoxH : 0) +
-    (instrBoxH > 0 ? 14 + instrBoxH : 0) +
-    22 + // divider + footer gap
-    32 + // footer
-    26 + // card bottom pad
-    PAD; // bottom outer
+  const noteBoxH = noteLines.length > 0 ? 18 + noteLines.length * 20 : 0;
+  const bankBoxH = bankLines.length > 0 ? 34 + bankLines.length * 22 : 0;
+  const instrBoxH = instrLines.length > 0 ? 40 + instrLines.length * 20 : 0;
+
+  // Compact header + full-width borderless QRIS + compact footer
+  const headerH = 82 + noteBoxH + 88;
+  const footerBlockH =
+    (bankBoxH > 0 ? 12 + bankBoxH : 0) +
+    (instrBoxH > 0 ? 12 + instrBoxH : 0) +
+    46;
+  const H = headerH + 12 + qrisDh + 12 + footerBlockH;
 
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext('2d')!;
 
-  // Background
-  ctx.fillStyle = '#F6F3EF';
+  // Clean white background edge-to-edge so QRIS has maximum contrast and size
+  ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, W, H);
 
-  // Outer Card
-  roundRectPath(ctx, CARD_X, PAD, CARD_W, H - PAD * 2, 22);
-  ctx.fillStyle = '#FFFFFF';
-  ctx.fill();
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = '#E2DBD2';
-  ctx.stroke();
+  let y = 18;
 
-  let y = PAD + 28;
-
-  // --- Header ---
+  // --- Compact Top Header (Customer + Total Ongkir) ---
   if (logoImg) {
     ctx.save();
     ctx.beginPath();
-    ctx.arc(INNER_X + 28, y + 28, 28, 0, Math.PI * 2);
+    ctx.arc(INNER_X + 22, y + 22, 22, 0, Math.PI * 2);
     ctx.closePath();
     ctx.clip();
-    ctx.drawImage(logoImg, INNER_X, y, 56, 56);
+    ctx.drawImage(logoImg, INNER_X, y, 44, 44);
     ctx.restore();
-
-    ctx.beginPath();
-    ctx.arc(INNER_X + 28, y + 28, 28, 0, Math.PI * 2);
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = '#B8727E';
-    ctx.stroke();
   }
 
-  const brandX = logoImg ? INNER_X + 70 : INNER_X;
+  const brandX = logoImg ? INNER_X + 54 : INNER_X;
   ctx.fillStyle = '#2A201E';
-  ctx.font = '800 26px system-ui, -apple-system, "Segoe UI", sans-serif';
-  ctx.fillText('JASTIPBUNN', brandX, y + 26);
-  ctx.fillStyle = '#A4606C';
-  ctx.font = '600 13px system-ui, -apple-system, "Segoe UI", sans-serif';
-  ctx.fillText('@jastipbunn_  •  Nota Tagihan Ongkir', brandX, y + 48);
+  ctx.font = '800 22px system-ui, -apple-system, "Segoe UI", sans-serif';
+  ctx.fillText('JASTIPBUNN • TAGIHAN ONGKIR', brandX, y + 22);
+  ctx.fillStyle = '#6B5A55';
+  ctx.font = '600 14px system-ui, -apple-system, "Segoe UI", sans-serif';
+  ctx.fillText(
+    `${(params.customerName || 'Customer').slice(0, 32)} • WA: ${params.phone || '-'}`,
+    brandX,
+    y + 44
+  );
 
-  // Badge on right
-  const badgeW = 200;
-  const badgeH = 50;
-  const badgeX = INNER_X + INNER_W - badgeW;
-  roundRectPath(ctx, badgeX, y + 3, badgeW, badgeH, 12);
-  ctx.fillStyle = '#F9F1F3';
-  ctx.fill();
-  ctx.strokeStyle = '#E8CFD4';
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
+  if (params.dateLabel) {
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#9E5865';
+    ctx.font = '700 13px system-ui, -apple-system, "Segoe UI", sans-serif';
+    ctx.fillText(params.dateLabel, INNER_X + INNER_W, y + 22);
+    ctx.textAlign = 'left';
+  }
 
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#9E5865';
-  ctx.font = '800 12px system-ui, -apple-system, "Segoe UI", sans-serif';
-  ctx.fillText('TAGIHAN ONGKIR', badgeX + badgeW / 2, y + 24);
-  const dateText =
-    params.dateLabel ||
-    new Date().toLocaleDateString('id-ID', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-    });
-  ctx.fillStyle = '#534542';
-  ctx.font = '600 12px system-ui, -apple-system, "Segoe UI", sans-serif';
-  ctx.fillText(dateText, badgeX + badgeW / 2, y + 42);
-  ctx.textAlign = 'left';
-
-  y += 70;
-  ctx.strokeStyle = '#EEE9E2';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(INNER_X, y);
-  ctx.lineTo(INNER_X + INNER_W, y);
-  ctx.stroke();
-  y += 22;
-
-  // --- Customer Card ---
-  const custH = 82 + noteBoxH;
-  roundRectPath(ctx, INNER_X, y, INNER_W, custH, 14);
-  ctx.fillStyle = '#FBF9F7';
-  ctx.fill();
-  ctx.strokeStyle = '#EEE9E2';
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-
-  ctx.fillStyle = '#8C7B75';
-  ctx.font = '700 11px system-ui, -apple-system, "Segoe UI", sans-serif';
-  ctx.fillText('KEPADA PELANGGAN', INNER_X + 18, y + 22);
-
-  ctx.fillStyle = '#2A201E';
-  ctx.font = '800 21px system-ui, -apple-system, "Segoe UI", sans-serif';
-  ctx.fillText((params.customerName || 'Customer').slice(0, 36), INNER_X + 18, y + 48);
-
-  ctx.fillStyle = '#534542';
-  ctx.font = '600 14px ui-monospace, SFMono-Regular, Menlo, monospace';
-  ctx.fillText(`WA: ${params.phone || '-'}`, INNER_X + 18, y + 70);
-
+  y += 58;
   if (noteLines.length > 0) {
-    ctx.strokeStyle = '#EEE9E2';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(INNER_X + 18, y + 82);
-    ctx.lineTo(INNER_X + INNER_W - 18, y + 82);
-    ctx.stroke();
-
-    ctx.fillStyle = '#6B5A55';
+    ctx.fillStyle = '#534542';
     ctx.font = '500 14px system-ui, -apple-system, "Segoe UI", sans-serif';
-    let ny = y + 102;
     for (const line of noteLines) {
-      ctx.fillText(line, INNER_X + 18, ny);
-      ny += 20;
+      ctx.fillText(line, INNER_X, y + 14);
+      y += 20;
     }
+    y += 10;
   }
-  y += custH + 18;
 
-  // --- Total Tagihan Ongkir Banner ---
-  const totalH = 104;
+  // Total Ongkir Bar
+  const totalH = 74;
   const grad = ctx.createLinearGradient(INNER_X, y, INNER_X + INNER_W, y + totalH);
   grad.addColorStop(0, '#B8727E');
   grad.addColorStop(1, '#9E5865');
-  roundRectPath(ctx, INNER_X, y, INNER_W, totalH, 16);
+  roundRectPath(ctx, INNER_X, y, INNER_W, totalH, 12);
   ctx.fillStyle = grad;
   ctx.fill();
 
   ctx.textAlign = 'center';
-  ctx.fillStyle = 'rgba(255,255,255,0.88)';
+  ctx.fillStyle = 'rgba(255,255,255,0.9)';
   ctx.font = '700 12px system-ui, -apple-system, "Segoe UI", sans-serif';
-  ctx.fillText('TOTAL TAGIHAN ONGKIR', INNER_X + INNER_W / 2, y + 32);
-
+  ctx.fillText('TOTAL TAGIHAN ONGKIR', W / 2, y + 24);
   ctx.fillStyle = '#FFFFFF';
-  ctx.font = '900 40px system-ui, -apple-system, "Segoe UI", sans-serif';
-  ctx.fillText(formatRupiah(params.amount), INNER_X + INNER_W / 2, y + 78);
+  ctx.font = '900 34px system-ui, -apple-system, "Segoe UI", sans-serif';
+  ctx.fillText(formatRupiah(params.amount), W / 2, y + 60);
   ctx.textAlign = 'left';
 
-  y += totalH + 18;
+  y += totalH + 12;
 
-  // --- QRIS Jastipbunn Box ---
-  const qrisCardH = 52 + qrisDrawH + 16;
-  roundRectPath(ctx, INNER_X, y, INNER_W, qrisCardH, 16);
-  ctx.fillStyle = '#FFFFFF';
-  ctx.fill();
-  ctx.strokeStyle = '#E2DBD2';
-  ctx.lineWidth = 2;
-  ctx.stroke();
-
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#2A201E';
-  ctx.font = '800 15px system-ui, -apple-system, "Segoe UI", sans-serif';
-  ctx.fillText('SCAN QRIS JASTIPBUNN', INNER_X + INNER_W / 2, y + 28);
-  ctx.fillStyle = '#8C7B75';
-  ctx.font = '600 11px system-ui, -apple-system, "Segoe UI", sans-serif';
-  ctx.fillText('Mendukung semua e-Wallet & Mobile Banking', INNER_X + INNER_W / 2, y + 44);
-
+  // --- FULL QRIS (Edge-to-edge, NO border, NO nested box padding) ---
   if (qrisImg) {
-    const maxW = INNER_W - 80;
-    const maxH = qrisDrawH - 12;
-    const ratio = Math.min(maxW / qrisImg.width, maxH / qrisImg.height);
-    const dw = Math.round(qrisImg.width * ratio);
-    const dh = Math.round(qrisImg.height * ratio);
-    const dx = Math.round(INNER_X + (INNER_W - dw) / 2);
-    const dy = Math.round(y + 52 + (qrisDrawH - dh) / 2);
-
-    roundRectPath(ctx, dx - 8, dy - 8, dw + 16, dh + 16, 12);
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fill();
-    ctx.strokeStyle = '#EEE9E2';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-    ctx.drawImage(qrisImg, dx, dy, dw, dh);
+    const dx = Math.round((W - qrisDw) / 2);
+    ctx.drawImage(qrisImg, dx, y, qrisDw, qrisDh);
   } else {
-    roundRectPath(ctx, INNER_X + 60, y + 60, INNER_W - 120, qrisDrawH - 20, 12);
     ctx.fillStyle = '#F9F1F3';
-    ctx.fill();
+    ctx.fillRect(INNER_X, y, INNER_W, qrisDh);
+    ctx.textAlign = 'center';
     ctx.fillStyle = '#9E5865';
-    ctx.font = '700 13px system-ui, -apple-system, "Segoe UI", sans-serif';
-    ctx.fillText('QRIS belum diupload di menu Admin', INNER_X + INNER_W / 2, y + 108);
+    ctx.font = '700 16px system-ui, -apple-system, "Segoe UI", sans-serif';
+    ctx.fillText('QRIS belum diupload di menu Admin', W / 2, y + 72);
     ctx.fillStyle = '#6B5A55';
-    ctx.font = '500 11px system-ui, -apple-system, "Segoe UI", sans-serif';
+    ctx.font = '500 13px system-ui, -apple-system, "Segoe UI", sans-serif';
     ctx.fillText(
-      'Upload gambar QRIS Jastipbunn agar tampil di sini',
-      INNER_X + INNER_W / 2,
-      y + 128
+      'Upload gambar QRIS Jastipbunn agar tampil full di sini',
+      W / 2,
+      y + 98
     );
+    ctx.textAlign = 'left';
   }
-  ctx.textAlign = 'left';
-  y += qrisCardH;
+  y += qrisDh;
 
   // --- Bank Accounts (optional) ---
   if (bankBoxH > 0) {
-    y += 14;
-    roundRectPath(ctx, INNER_X, y, INNER_W, bankBoxH, 12);
+    y += 12;
+    roundRectPath(ctx, INNER_X, y, INNER_W, bankBoxH, 10);
     ctx.fillStyle = '#FBF9F7';
     ctx.fill();
-    ctx.strokeStyle = '#EEE9E2';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-
     ctx.fillStyle = '#2A201E';
     ctx.font = '800 12px system-ui, -apple-system, "Segoe UI", sans-serif';
-    ctx.fillText('ATAU TRANSFER BANK:', INNER_X + 16, y + 22);
-
+    ctx.fillText('ATAU TRANSFER BANK:', INNER_X + 14, y + 20);
     ctx.fillStyle = '#4A3C38';
-    ctx.font = '600 13px ui-monospace, SFMono-Regular, Menlo, monospace';
-    let by = y + 42;
+    ctx.font = '600 14px ui-monospace, SFMono-Regular, Menlo, monospace';
+    let by = y + 40;
     for (const line of bankLines) {
-      ctx.fillText(line, INNER_X + 16, by);
+      ctx.fillText(line, INNER_X + 14, by);
       by += 22;
     }
     y += bankBoxH;
@@ -357,44 +259,31 @@ export async function renderOngkirNotaDataUrl(
 
   // --- Petunjuk Pembayaran ---
   if (instrBoxH > 0) {
-    y += 14;
-    roundRectPath(ctx, INNER_X, y, INNER_W, instrBoxH, 12);
+    y += 12;
+    roundRectPath(ctx, INNER_X, y, INNER_W, instrBoxH, 10);
     ctx.fillStyle = '#FFF8EB';
     ctx.fill();
-    ctx.strokeStyle = '#F2DFB6';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-
     ctx.fillStyle = '#7A4F01';
     ctx.font = '800 12px system-ui, -apple-system, "Segoe UI", sans-serif';
-    ctx.fillText('PETUNJUK PEMBAYARAN', INNER_X + 16, y + 22);
-
+    ctx.fillText('PETUNJUK PEMBAYARAN', INNER_X + 14, y + 20);
     ctx.fillStyle = '#5C4314';
     ctx.font = '500 14px system-ui, -apple-system, "Segoe UI", sans-serif';
-    let iy = y + 44;
+    let iy = y + 40;
     for (const line of instrLines) {
-      if (line) ctx.fillText(line, INNER_X + 16, iy);
-      iy += 21;
+      if (line) ctx.fillText(line, INNER_X + 14, iy);
+      iy += 20;
     }
     y += instrBoxH;
   }
 
   // --- Footer ---
-  y += 22;
-  ctx.strokeStyle = '#EEE9E2';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(INNER_X, y);
-  ctx.lineTo(INNER_X + INNER_W, y);
-  ctx.stroke();
-
   ctx.textAlign = 'center';
   ctx.fillStyle = '#8E4E59';
   ctx.font = '700 12px system-ui, -apple-system, "Segoe UI", sans-serif';
   ctx.fillText(
     params.footerNote || 'Terima kasih sudah jastip di Jastipbunn (@jastipbunn_)',
-    INNER_X + INNER_W / 2,
-    y + 24
+    W / 2,
+    y + 28
   );
 
   return canvas.toDataURL('image/png');

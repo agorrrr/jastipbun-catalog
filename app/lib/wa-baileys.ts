@@ -150,9 +150,10 @@ export async function connectWhatsApp(forceFresh = false): Promise<WaPublicState
       ...(version ? { version } : {}),
       auth: state,
       logger: pino({ level: 'silent' }) as never,
-      browser: Browsers.windows('Chrome'),
+      browser: Browsers.macOS('Desktop'),
       syncFullHistory: false,
       markOnlineOnConnect: false,
+      connectTimeoutMs: 45000,
     });
 
     wa.sock = sock;
@@ -353,8 +354,15 @@ export async function sendInvoicesViaCloudAuth(
   const pino = pinoMod.default;
 
   let sock: WASocket | null = null;
+  let pendingCredsSave: Promise<void> = Promise.resolve();
   try {
     const { state, saveCreds } = await useMultiFileAuthState(tmpDir);
+    const queueSaveCreds = () => {
+      pendingCredsSave = pendingCredsSave
+        .then(() => saveCreds())
+        .catch((err) => console.error('cloud saveCreds error:', err));
+    };
+
     let version: [number, number, number] | undefined;
     try {
       const latest = await fetchLatestWaWebVersion();
@@ -363,49 +371,79 @@ export async function sendInvoicesViaCloudAuth(
       // use default
     }
 
-    sock = makeWASocket({
-      ...(version ? { version } : {}),
-      auth: state,
-      logger: pino({ level: 'silent' }) as never,
-      browser: Browsers.windows('Chrome'),
-      syncFullHistory: false,
-      shouldSyncHistoryMessage: () => false,
-      fireInitQueries: false,
-      markOnlineOnConnect: false,
-      reconnect: false,
-    });
-
-    sock.ev.on('creds.update', saveCreds);
-
-    await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        reject(new Error('Timeout menyambungkan WhatsApp dari cache cloud'));
-      }, 20000);
-
-      sock!.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
-        if (qr) {
-          clearTimeout(timer);
-          await clearCloudWaAuth().catch(() => {});
-          reject(new Error('Sesi WA kadaluarsa / butuh scan QR baru.'));
-          return;
-        }
-        if (connection === 'open') {
-          clearTimeout(timer);
-          resolve();
-        } else if (connection === 'close') {
-          const code = (
-            lastDisconnect?.error as { output?: { statusCode?: number }; message?: string }
-          )?.output?.statusCode;
-          clearTimeout(timer);
-          if (code === DisconnectReason.loggedOut || code === 401) {
-            await clearCloudWaAuth().catch(() => {});
-            reject(new Error('Sesi WhatsApp logout dari HP. Scan QR ulang lalu upload cache baru.'));
-          } else {
-            reject(new Error(lastDisconnect?.error?.message || 'Koneksi WA ke server gagal'));
-          }
-        }
+    const openCloudSocket = async (attempt = 1): Promise<WASocket> => {
+      const s = makeWASocket({
+        ...(version ? { version } : {}),
+        auth: state,
+        logger: pino({ level: 'silent' }) as never,
+        browser: Browsers.macOS('Desktop'),
+        syncFullHistory: false,
+        shouldSyncHistoryMessage: () => false,
+        fireInitQueries: false,
+        markOnlineOnConnect: false,
+        connectTimeoutMs: 30000,
       });
-    });
+      sock = s;
+      s.ev.on('creds.update', queueSaveCreds);
+
+      return await new Promise<WASocket>((resolve, reject) => {
+        let settled = false;
+        const finish = (fn: () => void) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          fn();
+        };
+        const timer = setTimeout(() => {
+          finish(() => reject(new Error('Timeout menyambungkan WhatsApp dari cache cloud')));
+        }, 30000);
+
+        s.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
+          if (settled) return;
+          if (qr) {
+            finish(async () => {
+              await clearCloudWaAuth().catch(() => {});
+              reject(new Error('Sesi WA kadaluarsa / butuh scan QR baru.'));
+            });
+            return;
+          }
+          if (connection === 'open') {
+            finish(() => resolve(s));
+          } else if (connection === 'close') {
+            const code = (
+              lastDisconnect?.error as { output?: { statusCode?: number }; message?: string }
+            )?.output?.statusCode;
+            if (code === DisconnectReason.loggedOut || code === 401) {
+              finish(async () => {
+                await clearCloudWaAuth().catch(() => {});
+                reject(new Error('Sesi WhatsApp logout dari HP. Scan QR ulang lalu upload cache baru.'));
+              });
+            } else if (
+              (code === DisconnectReason.restartRequired || code === 515) &&
+              attempt < 2
+            ) {
+              finish(async () => {
+                await pendingCredsSave;
+                await s.end(undefined).catch(() => {});
+                setTimeout(() => {
+                  openCloudSocket(attempt + 1).then(resolve, reject);
+                }, 400);
+              });
+            } else {
+              finish(() =>
+                reject(
+                  new Error(
+                    lastDisconnect?.error?.message || `Koneksi WA ke server gagal (kode ${code || '-'})`
+                  )
+                )
+              );
+            }
+          }
+        });
+      });
+    };
+
+    sock = await openCloudSocket(1);
 
     // Brief settle before sending
     await new Promise((r) => setTimeout(r, 600));
@@ -449,8 +487,9 @@ export async function sendInvoicesViaCloudAuth(
       }
     }
 
-    // Wait briefly for Signal ratchet key writes to flush, then persist updated cache to Blob
-    await new Promise((r) => setTimeout(r, 800));
+    // Flush Signal ratchet key writes before uploading updated session back to Supabase
+    await new Promise((r) => setTimeout(r, 900));
+    await pendingCredsSave;
     await uploadWaAuthDirToCloud(tmpDir, sock.user || loaded.user).catch((err) => {
       console.error('Failed saving updated WA auth to cloud:', err);
     });
