@@ -55,7 +55,7 @@ export default function OngkirSheetPanel({
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
 
   // Sending state
-  const [imageMode, setImageMode] = useState<'qris_full' | 'nota'>('qris_full');
+  const [imageMode, setImageMode] = useState<'qris_full' | 'nota'>('nota');
   const [sendingKey, setSendingKey] = useState('');
   const [batchSending, setBatchSending] = useState(false);
   const [batchProgress, setBatchProgress] = useState('');
@@ -542,25 +542,25 @@ export default function OngkirSheetPanel({
         <span className="font-bold text-espresso-800">Gambar yang dikirim:</span>
         <button
           type="button"
-          onClick={() => setImageMode('qris_full')}
+          onClick={() => setImageMode('nota')}
           className={`px-3 py-1 rounded-lg font-bold transition ${
-            imageMode === 'qris_full'
+            imageMode === 'nota'
               ? 'bg-emerald-600 text-white'
               : 'bg-white border border-cream-300 text-espresso-800 hover:bg-cream-100'
           }`}
         >
-          Full QRIS Asli (Besar, Tanpa Border)
+          Nota Jastipbunn + QRIS Besar (Default)
         </button>
         <button
           type="button"
-          onClick={() => setImageMode('nota')}
+          onClick={() => setImageMode('qris_full')}
           className={`px-3 py-1 rounded-lg font-bold transition ${
-            imageMode === 'nota'
+            imageMode === 'qris_full'
               ? 'bg-espresso-800 text-white'
               : 'bg-white border border-cream-300 text-espresso-800 hover:bg-cream-100'
           }`}
         >
-          Nota + QRIS Lebar Penuh
+          Full QRIS Asli (Tanpa Border)
         </button>
       </div>
 

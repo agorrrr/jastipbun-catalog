@@ -86,11 +86,11 @@ export async function renderOngkirNotaDataUrl(
   ]);
 
   const W = 860;
-  const PAD = 16;
+  const PAD = 18;
   const CARD_X = PAD;
-  const CARD_W = W - PAD * 2;
+  const CARD_W = W - PAD * 2; // 824
   const INNER_X = CARD_X + 20;
-  const INNER_W = CARD_W - 40;
+  const INNER_W = CARD_W - 40; // 784
 
   // Measure text heights with a scratch canvas first
   const mCanvas = document.createElement('canvas');
@@ -117,57 +117,66 @@ export async function renderOngkirNotaDataUrl(
     ? wrapLines(mCtx, params.paymentInstructions.trim(), INNER_W - 28)
     : [];
 
-  // Full-width edge-to-edge QRIS preserving original aspect ratio (no tiny clamp, no border!)
-  let qrisDw = W;
+  // Big QRIS inside the branded Jastipbunn outer card border (minimal side padding)
+  const qrisMaxW = CARD_W - 24; // 800px wide!
+  const qrisMaxH = 1180;
+  let qrisDw = qrisMaxW;
   let qrisDh = 160;
   if (qrisImg && qrisImg.width > 0 && qrisImg.height > 0) {
-    const scale = W / qrisImg.width;
-    qrisDw = W;
-    qrisDh = Math.min(1250, Math.round(qrisImg.height * scale));
-    if (qrisImg.height * scale > 1250) {
-      const capScale = 1250 / qrisImg.height;
-      qrisDw = Math.round(qrisImg.width * capScale);
-      qrisDh = 1250;
-    }
+    const ratio = Math.min(qrisMaxW / qrisImg.width, qrisMaxH / qrisImg.height);
+    qrisDw = Math.round(qrisImg.width * ratio);
+    qrisDh = Math.round(qrisImg.height * ratio);
   }
 
   const noteBoxH = noteLines.length > 0 ? 18 + noteLines.length * 20 : 0;
   const bankBoxH = bankLines.length > 0 ? 34 + bankLines.length * 22 : 0;
   const instrBoxH = instrLines.length > 0 ? 40 + instrLines.length * 20 : 0;
 
-  // Compact header + full-width borderless QRIS + compact footer
-  const headerH = 82 + noteBoxH + 88;
+  const headerH = 22 + 56 + noteBoxH + 14 + 78;
   const footerBlockH =
     (bankBoxH > 0 ? 12 + bankBoxH : 0) +
     (instrBoxH > 0 ? 12 + instrBoxH : 0) +
-    46;
-  const H = headerH + 12 + qrisDh + 12 + footerBlockH;
+    44;
+  const H = PAD + headerH + 14 + qrisDh + 12 + footerBlockH + PAD;
 
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext('2d')!;
 
-  // Clean white background edge-to-edge so QRIS has maximum contrast and size
-  ctx.fillStyle = '#FFFFFF';
+  // Soft cream background + branded Jastipbunn outer card border
+  ctx.fillStyle = '#F6F3EF';
   ctx.fillRect(0, 0, W, H);
 
-  let y = 18;
+  roundRectPath(ctx, CARD_X, PAD, CARD_W, H - PAD * 2, 20);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fill();
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = '#DFD6CC';
+  ctx.stroke();
 
-  // --- Compact Top Header (Customer + Total Ongkir) ---
+  let y = PAD + 22;
+
+  // --- Compact Branded Header (Logo + Customer + Total Ongkir) ---
   if (logoImg) {
     ctx.save();
     ctx.beginPath();
-    ctx.arc(INNER_X + 22, y + 22, 22, 0, Math.PI * 2);
+    ctx.arc(INNER_X + 24, y + 24, 24, 0, Math.PI * 2);
     ctx.closePath();
     ctx.clip();
-    ctx.drawImage(logoImg, INNER_X, y, 44, 44);
+    ctx.drawImage(logoImg, INNER_X, y, 48, 48);
     ctx.restore();
+
+    ctx.beginPath();
+    ctx.arc(INNER_X + 24, y + 24, 24, 0, Math.PI * 2);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#B8727E';
+    ctx.stroke();
   }
 
-  const brandX = logoImg ? INNER_X + 54 : INNER_X;
+  const brandX = logoImg ? INNER_X + 58 : INNER_X;
   ctx.fillStyle = '#2A201E';
-  ctx.font = '800 22px system-ui, -apple-system, "Segoe UI", sans-serif';
+  ctx.font = '800 23px system-ui, -apple-system, "Segoe UI", sans-serif';
   ctx.fillText('JASTIPBUNN • TAGIHAN ONGKIR', brandX, y + 22);
   ctx.fillStyle = '#6B5A55';
   ctx.font = '600 14px system-ui, -apple-system, "Segoe UI", sans-serif';
@@ -185,7 +194,7 @@ export async function renderOngkirNotaDataUrl(
     ctx.textAlign = 'left';
   }
 
-  y += 58;
+  y += 56;
   if (noteLines.length > 0) {
     ctx.fillStyle = '#534542';
     ctx.font = '500 14px system-ui, -apple-system, "Segoe UI", sans-serif';
@@ -196,8 +205,8 @@ export async function renderOngkirNotaDataUrl(
     y += 10;
   }
 
-  // Total Ongkir Bar
-  const totalH = 74;
+  // Total Ongkir Banner
+  const totalH = 78;
   const grad = ctx.createLinearGradient(INNER_X, y, INNER_X + INNER_W, y + totalH);
   grad.addColorStop(0, '#B8727E');
   grad.addColorStop(1, '#9E5865');
@@ -208,21 +217,22 @@ export async function renderOngkirNotaDataUrl(
   ctx.textAlign = 'center';
   ctx.fillStyle = 'rgba(255,255,255,0.9)';
   ctx.font = '700 12px system-ui, -apple-system, "Segoe UI", sans-serif';
-  ctx.fillText('TOTAL TAGIHAN ONGKIR', W / 2, y + 24);
+  ctx.fillText('TOTAL TAGIHAN ONGKIR', W / 2, y + 26);
   ctx.fillStyle = '#FFFFFF';
-  ctx.font = '900 34px system-ui, -apple-system, "Segoe UI", sans-serif';
-  ctx.fillText(formatRupiah(params.amount), W / 2, y + 60);
+  ctx.font = '900 35px system-ui, -apple-system, "Segoe UI", sans-serif';
+  ctx.fillText(formatRupiah(params.amount), W / 2, y + 63);
   ctx.textAlign = 'left';
 
-  y += totalH + 12;
+  y += totalH + 14;
 
-  // --- FULL QRIS (Edge-to-edge, NO border, NO nested box padding) ---
+  // --- LARGE QRIS inside Jastipbunn card (no double inner border shrinking it) ---
   if (qrisImg) {
     const dx = Math.round((W - qrisDw) / 2);
     ctx.drawImage(qrisImg, dx, y, qrisDw, qrisDh);
   } else {
+    roundRectPath(ctx, INNER_X, y, INNER_W, qrisDh, 12);
     ctx.fillStyle = '#F9F1F3';
-    ctx.fillRect(INNER_X, y, INNER_W, qrisDh);
+    ctx.fill();
     ctx.textAlign = 'center';
     ctx.fillStyle = '#9E5865';
     ctx.font = '700 16px system-ui, -apple-system, "Segoe UI", sans-serif';
@@ -230,7 +240,7 @@ export async function renderOngkirNotaDataUrl(
     ctx.fillStyle = '#6B5A55';
     ctx.font = '500 13px system-ui, -apple-system, "Segoe UI", sans-serif';
     ctx.fillText(
-      'Upload gambar QRIS Jastipbunn agar tampil full di sini',
+      'Upload gambar QRIS Jastipbunn agar tampil besar di sini',
       W / 2,
       y + 98
     );
