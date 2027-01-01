@@ -26,7 +26,7 @@ interface CustomerPick {
   phone: string;
 }
 
-const BATCH_CHUNK_SIZE = 5;
+const BATCH_CHUNK_SIZE = 2;
 
 export default function OngkirSender() {
   // Store payment / QRIS config

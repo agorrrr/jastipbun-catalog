@@ -296,5 +296,5 @@ export async function renderOngkirNotaDataUrl(
     y + 28
   );
 
-  return canvas.toDataURL('image/png');
+  return canvas.toDataURL('image/jpeg', 0.9);
 }

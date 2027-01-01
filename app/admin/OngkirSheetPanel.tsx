@@ -12,7 +12,16 @@ import {
 import { formatRupiah } from '../lib/orders-parser';
 
 type StatusFilter = 'all' | 'pending' | 'sent' | 'failed';
-const BATCH_CHUNK_SIZE = 5;
+const BATCH_CHUNK_SIZE = 2;
+
+async function readJsonSafe(res: Response): Promise<{ ok: boolean; data: Record<string, unknown>; rawText: string }> {
+  const rawText = await res.text();
+  try {
+    return { ok: res.ok, data: JSON.parse(rawText) as Record<string, unknown>, rawText };
+  } catch {
+    return { ok: res.ok, data: {}, rawText };
+  }
+}
 
 function formatShortDateTime(iso?: string): string {
   if (!iso) return '';
@@ -299,11 +308,16 @@ export default function OngkirSheetPanel({
             payload: { logType: 'ongkir', items: preparedItems },
           }),
         });
-        const data = await res.json();
+        const parsed = await readJsonSafe(res);
+        const data = parsed.data;
         onLogsUpdated();
 
         if (!res.ok) {
-          const errMsg = data.error || 'Gagal mengirim batch ongkir ke WhatsApp.';
+          const errMsg =
+            (typeof data.error === 'string' && data.error) ||
+            (res.status === 413
+              ? 'Ukuran gambar nota terlalu besar untuk batch. Coba kurangi jumlah per kirim.'
+              : `Gagal mengirim batch ongkir ke WhatsApp (HTTP ${res.status}).`);
           failCount += chunk.length;
           await saveMarks(
             chunk.map((r) => ({
@@ -361,6 +375,10 @@ export default function OngkirSheetPanel({
           }
         }
         await saveMarks(markUpdates);
+
+        if (i + BATCH_CHUNK_SIZE < targets.length) {
+          await new Promise((r) => setTimeout(r, 1200));
+        }
       }
 
       if (okCount + failCount > 0) {
@@ -370,6 +388,14 @@ export default function OngkirSheetPanel({
         });
       }
       setSelectedKeys(new Set());
+    } catch (err) {
+      setBanner({
+        type: 'err',
+        text:
+          err instanceof Error
+            ? `Gagal menjalankan Kirim Semua: ${err.message}`
+            : 'Gagal menjalankan Kirim Semua. Coba ulangi lagi.',
+      });
     } finally {
       setBatchSending(false);
       setBatchProgress('');
@@ -411,11 +437,14 @@ export default function OngkirSheetPanel({
           },
         }),
       });
-      const data = await res.json();
+      const parsed = await readJsonSafe(res);
+      const data = parsed.data;
       onLogsUpdated();
 
       if (!res.ok) {
-        const errMsg = data.error || 'Gagal mengirim tagihan ongkir.';
+        const errMsg =
+          (typeof data.error === 'string' && data.error) ||
+          `Gagal mengirim tagihan ongkir (HTTP ${res.status}).`;
         await saveMarks([
           {
             rowKey: row.rowKey,

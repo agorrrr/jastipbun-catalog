@@ -401,9 +401,8 @@ export async function sendInvoicesViaCloudAuth(
         s.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
           if (settled) return;
           if (qr) {
-            finish(async () => {
-              await clearCloudWaAuth().catch(() => {});
-              reject(new Error('Sesi WA kadaluarsa / butuh scan QR baru.'));
+            finish(() => {
+              reject(new Error('Sesi WA perlu scan QR ulang (cache lama tetap disimpan).'));
             });
             return;
           }
@@ -414,9 +413,8 @@ export async function sendInvoicesViaCloudAuth(
               lastDisconnect?.error as { output?: { statusCode?: number }; message?: string }
             )?.output?.statusCode;
             if (code === DisconnectReason.loggedOut || code === 401) {
-              finish(async () => {
-                await clearCloudWaAuth().catch(() => {});
-                reject(new Error('Sesi WhatsApp logout dari HP. Scan QR ulang lalu upload cache baru.'));
+              finish(() => {
+                reject(new Error('Sesi WhatsApp logout/ditolak (401). Cache lama tetap disimpan — coba Scan QR ulang jika masih gagal.'));
               });
             } else if (
               (code === DisconnectReason.restartRequired || code === 515) &&
